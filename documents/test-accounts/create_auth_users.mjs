@@ -52,14 +52,14 @@ const admin = createClient(url, key, {
 
 const accounts = [
     {
-        email: 'lensflow.photographer1@example.com',
+        email: 'lensflow.photographer1@lensflow.com',
         role: 'photographer',
         firstName: 'Alex',
         lastName: 'Morgan',
         label: 'Photographer A',
     },
     {
-        email: 'lensflow.photographer2@example.com',
+        email: 'lensflow.photographer2@lensflow.com',
         role: 'photographer',
         firstName: 'Jamie',
         lastName: 'Taylor',
