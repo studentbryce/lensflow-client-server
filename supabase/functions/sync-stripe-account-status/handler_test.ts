@@ -6,7 +6,7 @@ const status: Status={charges_enabled:true,payouts_enabled:false,details_submitt
 const stripeData={id:account,object:"account",...status};
 function eq(a:unknown,b:unknown){if(a!==b)throw new Error("Unexpected result "+JSON.stringify([a,b]));}
 function fixture(){
-  const env:Record<string,string>={APP_ENV:"development",APP_BASE_URL:origin,ALLOWED_ORIGINS:origin,STRIPE_MODE:"test",STRIPE_SECRET_KEY:"sk_test_"+"fixture",EXPECTED_SUPABASE_PROJECT_REF:"dlkgkjhshybzhydfarhg",SUPABASE_URL:"https://dlkgkjhshybzhydfarhg.supabase.co",SUPABASE_ANON_KEY:"fixture-public",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin",EXPECTED_STRIPE_ACCOUNT_ID:platform};
+  const env:Record<string,string>={APP_ENV:"development",APP_BASE_URL:origin,ALLOWED_ORIGINS:origin,STRIPE_MODE:"test",STRIPE_SECRET_KEY:"sk_test_"+"fixture",EXPECTED_SUPABASE_PROJECT_REF:"dlkgkjhshybzhydfarhg",SUPABASE_URL:"https://dlkgkjhshybzhydfarhg.supabase.co",SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "sb_publishable_fixture" }),SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_fixture" }),EXPECTED_STRIPE_ACCOUNT_ID:platform};
   const calls:string[]=[],logs:string[]=[];
   let saved:Status|undefined;
   const store:Store={
@@ -15,7 +15,7 @@ function fixture(){
     account:async id=>{eq(id,"photographer-fixture");calls.push("account");return connection;},
     save:async(id,prior,value)=>{eq(id,"photographer-fixture");eq(prior.stripe_account_id,account);eq(prior.updated_at,connection.updated_at);calls.push("save");saved=value;return true;},
   };
-  const deps:Dependencies={env:name=>env[name],authenticate:async(_u,_k,t)=>{calls.push("auth");return t==="fixture"?"user-fixture":null;},store:()=>{calls.push("store");return store;},log:c=>logs.push(c),fetch:async(i,o)=>{
+  const deps:Dependencies={env:name=>env[name],authenticate:async(_u,_k,t)=>{eq(_u,env.SUPABASE_URL);eq(_k,"sb_publishable_fixture");calls.push("auth");return t==="fixture"?"user-fixture":null;},store:(url,key)=>{eq(url,env.SUPABASE_URL);eq(key,"sb_secret_fixture");calls.push("store");return store;},log:c=>logs.push(c),fetch:async(i,o)=>{
     eq(o?.redirect,"error");if(!o?.signal)throw new Error("missing timeout");
     if(String(i).endsWith("/v1/account")){calls.push("platform");return Response.json({id:platform});}
     eq(String(i),"https://api.stripe.com/v1/accounts/"+account);eq(o?.method,"GET");eq(new Headers(o?.headers).get("Stripe-Version"),"2026-07-29.dahlia");calls.push("stripe");return Response.json(stripeData);
@@ -32,7 +32,7 @@ function fixture(){
 for(const origin of [null,"https://evil.test","https://lensflow-project.vercel.app"])Deno.test("origin rejected "+origin,async()=>{const f=fixture();eq((await f.run({origin})).status,403);eq(f.calls.length,0);});
 Deno.test("preflight no dependency calls",async()=>{const f=fixture();eq((await f.run({method:"OPTIONS",preflight:true})).status,204);eq(f.calls.length,0);});
 Deno.test("GET denied",async()=>eq((await fixture().run({method:"GET"})).status,405));
-for(const name of ["APP_ENV","STRIPE_SECRET_KEY","EXPECTED_STRIPE_ACCOUNT_ID","SUPABASE_SERVICE_ROLE_KEY"])Deno.test("missing "+name,async()=>{const f=fixture();delete f.env[name];eq((await f.run()).status,500);eq(f.calls.length,0);});
+for(const name of ["APP_ENV","STRIPE_SECRET_KEY","EXPECTED_STRIPE_ACCOUNT_ID","SUPABASE_SECRET_KEYS","SUPABASE_PUBLISHABLE_KEYS"])Deno.test("missing "+name,async()=>{const f=fixture();delete f.env[name];eq((await f.run()).status,500);eq(f.calls.length,0);});
 Deno.test("live key denied",async()=>{const f=fixture();f.env.STRIPE_SECRET_KEY="sk_live_"+"fixture";eq((await f.run()).status,500);eq(f.calls.length,0);});
 Deno.test("wrong database denied",async()=>{const f=fixture();f.env.SUPABASE_URL="https://ewlapshtppspvwbvbcfq.supabase.co";eq((await f.run()).status,500);eq(f.calls.length,0);});
 for(const auth of ["","Basic fixture","Bearer invalid"])Deno.test("auth denied "+auth,async()=>{const f=fixture();eq((await f.run({auth})).status,401);eq(f.calls.includes("store"),false);});
@@ -53,3 +53,5 @@ Deno.test("malformed JSON no update",async()=>{const f=fixture();f.response(()=>
 Deno.test("database update failure",async()=>{const f=fixture();f.store.save=async()=>{throw new Error("private");};const r=await f.run();eq(r.status,500);eq((await r.text()).includes("private"),false);});
 Deno.test("zero updated rows reports conflict",async()=>{const f=fixture();f.store.save=async()=>false;eq((await f.run()).status,409);});
 Deno.test("database lookup failure sanitised",async()=>{const f=fixture();f.store.account=async()=>{throw new Error("private");};const r=await f.run();eq(r.status,500);eq((await r.text()).includes("private"),false);});
+
+Deno.test("swapped Supabase keys rejected before authentication",async()=>{const f=fixture();f.env.SUPABASE_PUBLISHABLE_KEYS=JSON.stringify({default:"sb_secret_fixture"});f.env.SUPABASE_SECRET_KEYS=JSON.stringify({default:"sb_publishable_fixture"});eq((await f.run()).status,500);eq(f.calls.length,0);});
