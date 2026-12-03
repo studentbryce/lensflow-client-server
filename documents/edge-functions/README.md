@@ -1,77 +1,82 @@
 # Supabase Edge Functions — deployment and recovery
 
-LensFlow stores five **Deno/TypeScript Supabase Edge Functions** for Stripe-related workflows. They are separate from the **PostgreSQL functions** created by the database SQL.
+LensFlow stores five Deno/TypeScript Edge Functions for Stripe workflows, separate from the PostgreSQL functions in the database schema.
 
-> **Status (15 October 2026):** All five source files are included in the repository. Their deployment to a new recovery project, webhook registration and end-to-end Stripe test-mode validation are **documented but deferred**. Do not treat source presence as proof of a working payment integration.
+**V2 status (3 December 2026):** The dedicated LensFlow_V2 project has recovered schema and Storage configuration. All five hardened Edge Functions have migrated to modern Supabase API keys; 490 offline Deno tests and the earlier five runtime type checks have passed locally. No hosted Edge Function deployment or Stripe webhook registration has been completed. Historical V1 evidence does not establish V2 integration readiness.
 
 ## Function inventory
 
-| Function | Purpose | Source (from repository root) |
+| Function | Purpose | Gateway JWT setting at EF.07 |
 |---|---|---|
-| `create-stripe-account` | Create a photographer Stripe connected account | `supabase/functions/create-stripe-account/index.ts` |
-| `create-stripe-onboarding-link` | Generate a connected-account onboarding link | `supabase/functions/create-stripe-onboarding-link/index.ts` |
-| `sync-stripe-account-status` | Refresh connected-account status | `supabase/functions/sync-stripe-account-status/index.ts` |
-| `create-checkout-session` | Create an invoice Checkout session | `supabase/functions/create-checkout-session/index.ts` |
-| `stripe-webhook` | Validate Stripe signatures and process payment events | `supabase/functions/stripe-webhook/index.ts` |
+| `create-stripe-account` | Create photographer connected account | true |
+| `create-stripe-onboarding-link` | Generate onboarding link | true |
+| `sync-stripe-account-status` | Refresh connected account status | true |
+| `create-checkout-session` | Create invoice Checkout session | true |
+| `stripe-webhook` | Verify signed Stripe events and reconcile payments | false |
 
-See [SOURCE_MANIFEST.md](SOURCE_MANIFEST.md) for the original archive paths and source hashes. No executable Edge Function source has been changed by this documentation update.
+Source: `supabase/functions/<function-name>/index.ts`. See [SOURCE_MANIFEST.md](SOURCE_MANIFEST.md) for historical archive paths and hashes, not current V2 source hashes.
 
-## Prerequisites for future deployment
+## Target isolation
 
-1. Create and verify a **disposable** Supabase project with the LensFlow schema, PostgreSQL functions, RLS policies and Storage setup; see [database setup](../database-recovery/README.md).
-2. Review the source, dependencies, Stripe API version, webhook event handlers and allowed browser origins for the target environment.
-3. Configure **Stripe test-mode** credentials and a separate test webhook endpoint; do not reuse production Stripe credentials or customer data.
-4. Verify the target project reference in the Supabase Dashboard and in each deployment command.
-5. Review Supabase gateway JWT settings and the function's own authorization/signature checks.
+- Branch: `develop/v2`.
+- Supabase project: LensFlow_V2, reference `dlkgkjhshybzhydfarhg`.
+- Stripe: dedicated LensFlow_V2 sandbox only.
+- Do not deploy to the original V1 project, import real customer records, activate live payments or disable legacy API keys while application migration is unverified.
 
-## Runtime secrets
+## Runtime environment
+
+The hosted platform supplies:
 
 | Variable | Purpose |
 |---|---|
-| `SUPABASE_URL` | Target Supabase project URL (typically supplied by hosted runtime) |
-| `SUPABASE_ANON_KEY` | Public project key for authenticated user flows (where used) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-side privileged key; never expose to React |
-| `STRIPE_SECRET_KEY` | **Stripe test-mode** API secret for recovery testing |
-| `STRIPE_WEBHOOK_SIGNING_SECRET` | Signing secret for the **matching test webhook endpoint** |
+| `SUPABASE_URL` | Target project URL |
+| `SUPABASE_PUBLISHABLE_KEYS` | JSON dictionary of named publishable keys |
+| `SUPABASE_SECRET_KEYS` | JSON dictionary of named privileged keys |
 
-Check the exact variables consumed by each source file and the target project's runtime. Set external secrets through **Supabase Dashboard → Edge Functions → Secrets**, not through committed `.env` files.
+The shared `_shared/supabaseKeys.ts` loader selects the `default` entry, validates the appropriate modern key format, and rejects missing or invalid configuration without legacy fallback. Browser-facing handlers require both key types; the webhook requires only the secret key. The publishable key is not a user JWT; the secret key bypasses RLS and must never be exposed to the browser.
 
-## Deployment reference (not yet executed on Recovery-Test)
+Custom runtime configuration in the V2 Dashboard:
 
-Install/authenticate the Supabase CLI and run the following from the repository root **only after confirming the project reference**:
+| Variable | Development value |
+|---|---|
+| `APP_ENV` | development |
+| `APP_BASE_URL` | http://localhost:5173 |
+| `ALLOWED_ORIGINS` | http://localhost:5173,http://127.0.0.1:5173 |
+| `EXPECTED_SUPABASE_PROJECT_REF` | dlkgkjhshybzhydfarhg |
+| `EXPECTED_STRIPE_ACCOUNT_ID` | acct_1UiPnZKFIyQ1HDoE |
+| `STRIPE_MODE` | test |
+| `STRIPE_SECRET_KEY` | actual dedicated V2 sandbox sk_test_ key, never committed |
+| `STRIPE_WEBHOOK_SIGNING_SECRET` | matching V2 webhook signing secret, deferred until EF.09 |
 
-```bash
-npx supabase functions deploy create-stripe-account --project-ref YOUR_TEST_PROJECT_REF
-npx supabase functions deploy create-stripe-onboarding-link --project-ref YOUR_TEST_PROJECT_REF
-npx supabase functions deploy sync-stripe-account-status --project-ref YOUR_TEST_PROJECT_REF
-npx supabase functions deploy create-checkout-session --project-ref YOUR_TEST_PROJECT_REF
-npx supabase functions deploy stripe-webhook --project-ref YOUR_TEST_PROJECT_REF --no-verify-jwt
-```
+Set custom secrets through [V2 Edge Function Secrets](https://supabase.com/dashboard/project/dlkgkjhshybzhydfarhg/functions/secrets). Do not override the platform-provided Supabase key dictionaries or use a dummy webhook secret. The webhook must fail closed until the genuine signing secret is configured.
 
-**Webhook exception:** Stripe's webhook requests do not carry a Supabase user JWT. The `stripe-webhook` gateway must permit the request through and the function must authenticate it by validating the raw-body `stripe-signature` header with `STRIPE_WEBHOOK_SIGNING_SECRET`. **Only** the webhook should use `--no-verify-jwt` in this documented flow; do not disable gateway verification for other functions without a separate security review.
+## Authentication and deployment gates
 
-Register the matching Stripe **test-mode** webhook URL:
+The current `supabase/config.toml` explicitly sets gateway JWT verification on for the four browser-facing functions, and off for the Stripe webhook. EF.07.7 must review hosted gateway compatibility with modern API keys and user JWTs. The handlers themselves verify the authenticated user, role and ownership, or the Stripe signature, regardless of gateway settings. CORS restricts browser origins; it is not authentication.
+
+Do not deploy before EF.07 acceptance. EF.08 will use the verified V2 target and reviewed per-function configuration. Do not use a global no-JWT-verification override for all functions. Check CLI deployment help and preserve shared imports, Deno configuration and dependency lockfile.
+
+EF.09 will register the connected-account sandbox event destination at:
 
 ```text
-https://YOUR_TEST_PROJECT_REF.supabase.co/functions/v1/stripe-webhook
+https://dlkgkjhshybzhydfarhg.supabase.co/functions/v1/stripe-webhook
 ```
 
-Review the webhook's handled event types in its source and subscribe to those events in Stripe. A deployed function is not the same as a configured webhook.
+The current webhook processes `checkout.session.completed` and `checkout.session.expired`. Confirm the matching Stripe event scope and API version before registration. Never reuse the V1 signing secret.
 
-## Required checks before production
+## Verification before deployment and production
 
-- Confirm all five functions deploy and start on the intended Supabase project.
-- Confirm CORS allows the correct development/deployment origins; `create-stripe-account` currently uses a wildcard origin and other functions include environment-specific hardcoded origins.
-- Verify the Stripe API version and dependency compatibility; the account-creation source specifies `2026-07-29.dahlia`, and the webhook uses a floating `npm:stripe@^22` range.
-- Confirm project-specific secrets, gateway JWT rules and webhook signature verification.
-- Run unauthorized-call tests first, then test connected-account creation, onboarding, Checkout and webhook processing **using disposable records and Stripe test mode**.
-- Verify invoices, payments and connected-account status in the database; record results and clean up synthetic records.
-- Verify deployed frontend `/api` routing and callback/redirect URLs independently of the Edge Function deployment.
+From `supabase/functions`, run:
 
-Use [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) to track future deployment steps.
+```bash
+deno test --allow-env
+deno check create-stripe-account/index.ts create-stripe-onboarding-link/index.ts sync-stripe-account-status/index.ts create-checkout-session/index.ts stripe-webhook/index.ts
+```
 
-## What is deliberately not claimed
+Run tests without loading actual payment secrets. Expected regression baseline: 490 tests. Source review must confirm strict configured origins, pinned SDK dependencies, sandbox account and target guards. Hosted tests must verify unauthenticated/unauthorized rejection, real user JWT compatibility, account creation/onboarding, Checkout, signed webhook handling, replay/duplicate handling and database state using disposable V2 records. Verify deployed frontend API routing and redirects independently.
 
-The repository provides Edge Function **source and deployment instructions**. No claim is made that the functions have been deployed, Stripe accounts created, payments processed, or production integration approved. This work is deferred until a later release-readiness phase.
+See [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md) for historical recovery checklist context; the current EF.07–EF.10 gates take precedence for V2.
 
-If `documents/stripe-webhook-index.ts` remains in the project, treat it as a historical reference; the intended deployment source is `supabase/functions/stripe-webhook/index.ts`.
+Production readiness requires additional financial architecture work, including atomic settlement, manual and partial payment reconciliation, refunds/disputes and broader operational/security verification. Passing offline tests is not production approval.
+
+If `documents/stripe-webhook-index.ts` remains in the repository, treat it as historical reference only; deploy from `supabase/functions/stripe-webhook/index.ts`.
