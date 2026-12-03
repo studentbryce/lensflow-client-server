@@ -413,3 +413,21 @@ enabled = true
 # formatted with uppercase keywords, indent 2, max width 180, trailing commas,
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
+
+# EF.07: explicit gateway authentication for LensFlow V2.
+# Browser functions also verify the authenticated user and role in their handlers.
+[functions.create-stripe-account]
+verify_jwt = true
+
+[functions.create-stripe-onboarding-link]
+verify_jwt = true
+
+[functions.sync-stripe-account-status]
+verify_jwt = true
+
+[functions.create-checkout-session]
+verify_jwt = true
+
+# Stripe authenticates delivery using its signed raw request body, not a user JWT.
+[functions.stripe-webhook]
+verify_jwt = false
