@@ -1,3 +1,4 @@
+import { loadSecretKey } from "../_shared/supabaseKeys.ts";
 import { loadWebhookConfig, requireSupabaseTarget } from "../_shared/config.ts";
 import type { EnvReader } from "../_shared/config.ts";
 import { assertSandboxEvent } from "../_shared/stripeMode.ts";
@@ -49,9 +50,9 @@ export function createHandler(d:Dependencies){
       const config=loadWebhookConfig(d.env);
       stripeKey=config.stripeSecretKey;secret=config.webhookSigningSecret;
       url=requireSupabaseTarget(d.env);
-      key=d.env("SUPABASE_SERVICE_ROLE_KEY")??"";
+      key=loadSecretKey(d.env);
       expected=d.env("EXPECTED_STRIPE_ACCOUNT_ID")??"";
-      if(!key||key.trim()!==key||key===d.env("SUPABASE_ANON_KEY")||!accountId(expected))throw new Error("Invalid configuration.");
+      if(!accountId(expected))throw new Error("Invalid configuration.");
     }catch{d.log("webhook_configuration_error");return reply({error:"Server configuration error."},500);}
     const signature=req.headers.get("stripe-signature");
     if(!signature||signature.length>8192)return reply({error:"Missing or invalid Stripe signature."},400);
