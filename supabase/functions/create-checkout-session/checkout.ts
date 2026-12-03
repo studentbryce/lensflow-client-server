@@ -27,12 +27,17 @@ export function sessionId(v: unknown): v is string {
   return typeof v === "string" && /^cs_test_[A-Za-z0-9]+$/.test(v);
 }
 export function trustedCheckoutUrl(v: unknown, id: string): v is string {
-  if (typeof v !== "string" || /[\\\u0000-\u0020\u007f]/.test(v)) return false;
+  if (typeof v !== "string" || !sessionId(id) || /[\\\u0000-\u0020\u007f]/.test(v)) return false;
   try {
     const u = new URL(v);
-    // Stripe Checkout uses a fragment containing session data; preserve it.
+    // The URL is supplied by the authenticated Stripe API, never by the browser.
+    // Session identity and invoice metadata are independently checked in validateSession.
+    // Do not assume a fixed Checkout route or require a session ID in an opaque route.
+    // If a route does expose a session ID, it must match the validated session.
+    const segments = u.pathname.split("/");
+    const exposedIds = segments.filter(part => /^cs_(test|live)_/.test(part));
     return u.origin === "https://checkout.stripe.com" && !u.username && !u.password &&
-      u.pathname === "/c/pay/" + id;
+      u.pathname !== "/" && exposedIds.every(part => part === id);
   } catch { return false; }
 }
 export function paymentMatches(p: Payment, i: Invoice, account: string, cents: number): boolean {
@@ -68,4 +73,13 @@ export function validateSession(value: unknown, p: Payment, i: Invoice, cents: n
 export function openSession(s: Session, now: number): s is Session & {url:string} {
   return s.status === "open" && s.payment_status === "unpaid" && s.expires_at * 1000 > now &&
     trustedCheckoutUrl(s.url,s.id);
+}
+
+/** Fixed diagnostic categories; never include a Checkout URL or customer data. */
+export function checkoutUnavailableReason(s: Session, now: number): string {
+  if (s.status !== "open") return "checkout_session_not_open";
+  if (s.payment_status !== "unpaid") return "checkout_session_not_unpaid";
+  if (s.expires_at * 1000 <= now) return "checkout_session_past_expiry";
+  if (!trustedCheckoutUrl(s.url,s.id)) return "checkout_session_url_rejected";
+  return "checkout_session_reusable";
 }
