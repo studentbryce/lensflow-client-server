@@ -1,7 +1,7 @@
 # LensFlow V2 — RLS and authorization security audit
 
 Audit date: 3 December 2026
-Scope: EF.07.6g.7a–7f, isolated LensFlow_V2 (dlkgkjhshybzhydfarhg), develop/v2.
+Scope: EF.07.6g.7a–7h, isolated LensFlow_V2 (dlkgkjhshybzhydfarhg), develop/v2.
 Status: development authorization baseline verified; NOT production security approval.
 
 ## Evidence and test results
@@ -71,7 +71,7 @@ SQL simulated claims test PostgreSQL authorization, not token verification. HTTP
 
 ## Remaining gates
 
-EF.07.6g.7e testing and documentation are complete, not remediation. EF.07.6g.7f anonymous/public website verification is complete; see the closeout below. EF.07.6g.7g private gallery/Storage object access and EF.07.6g.7h consolidated verification remain outstanding. Also outstanding: fresh signup, expired/revoked JWT behaviour, broader mutation coverage, actual Stripe sandbox integration, resolution of production blockers, and final regression after architectural changes.
+EF.07.6g.7e testing and documentation are complete, not remediation. EF.07.6g.7f anonymous/public website verification is complete; see the closeout below. EF.07.6g.7g–7h subsequently completed under reduced scope; see closeout below. The Stripe sandbox happy path also passed. Fresh signup, expired/revoked JWT behaviour, broader mutation coverage, production blockers and final regression after architectural changes remain outstanding.
 
 No production deployment or live payment approval is implied by this audit.
 
@@ -99,3 +99,8 @@ EF.07.6g.7f is complete as a verification milestone, not remediation. The distin
 ## EF.07.6g.7g–7h — reduced-scope authorization closeout
 
 Operator reported all 14 grouped Storage smoke scenarios passed, including actual original/preview bytes, cross-studio denial, unpaid/unpublished denial, view-only restrictions and anonymous denial. Five media rows and ten objects were temporary; exact cleanup verified by runner. Independent privileged comparison against PUBLIC_LIFECYCLE_BASELINE.md matched 25/25 counts and fingerprints, 76 application rows, zero media rows and zero storage.objects. Profile updated_at excluded as previously documented. No recovery required. Fresh lint output not supplied. Record 14 grouped smoke scenarios separately (1,858 prior distinct passing checks + 14 = 1,872 checks/scenarios; 445 lifecycle repeats separate). All 11 RLS findings remain open; detailed Storage testing deferred to V2.3 and predeployment, including watermark generation, expiry/revocation, gallery-wide download-disabled paid case, public assets and upload abuse. EF.07.6g.7g and 7h complete for development baseline only, not production approval. Next: essential Edge Function deployment and Stripe sandbox integration. V1 remains isolated.
+
+
+## V2.0 final status
+
+See [V2.0 closeout](../v2/V2_0_CLOSEOUT.md). All 11 findings remain open. Original counts and fingerprints are historical: subsequent intentional photographer email changes and the successful Stripe sandbox payment alter the fixture baseline. Do not rerun original fixture assertions without reviewing their expected state. No additional weakness reproductions or fresh regression/lint results are claimed.
