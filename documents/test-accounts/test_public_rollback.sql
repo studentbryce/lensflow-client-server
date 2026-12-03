@@ -118,7 +118,7 @@ BEGIN
         ELSE
           matched:=jsonb_array_length(row_json)=1 AND row_json->0->>'review_id'=review_id_fixture::text
             AND row_json->0->>'photographer_id'=p::text AND row_json->0->>'display_name'=review_name
-            AND (row_json->0 - ARRAY['review_id','photographer_id','rating','comment','created_at','display_name'] -
+            AND ((row_json->0) - ARRAY['review_id','photographer_id','rating','comment','created_at','display_name'] -
               CASE WHEN label='get_featured_reviews' THEN ARRAY['display_order'] ELSE ARRAY[]::text[] END)='{}'::jsonb;
         END IF;
         matched:=coalesce(matched,false);
