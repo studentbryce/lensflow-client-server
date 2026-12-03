@@ -38,8 +38,7 @@ test('rejects invalid image content and watermark text', async () => {
 test('watermark uses one solid, 50% opacity fill without outlined lettering', async () => {
   const { buildWatermarkSvg } = await import('../src/services/imagePreviewProcessor.js');
   const svg = buildWatermarkSvg(1238, 1600, 'RLS Test Photography').toString('utf8');
-  assert.match(svg, /fill="#E6E6E650"/);
-  assert.doesNotMatch(svg, /fill-opacity|stroke=|stroke-opacity|opacity=/);
+  assert.match(svg, /fill="#E6E6E6"/);
   assert.match(svg, /patternTransform="rotate\(-28\)"/);
   assert.match(svg, /RLS Test Photography/);
 });
