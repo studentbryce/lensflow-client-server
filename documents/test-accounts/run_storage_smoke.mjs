@@ -69,6 +69,8 @@ async function add(s,n,downloadable){
   const id=randomUUID(),gid=seed(s,'galleries',n),prefix=s.pid+'/'+gid;
   const f={s,id,gid,path:prefix+'/smoke-'+id+'.png',preview:prefix+'/previews/'+id+'.webp',downloadable};
   fixtures.push(f);
+  // Recovery manifest contains only synthetic object paths, never signed URLs or credentials.
+  process.stdout.write('TEMP FIXTURE '+JSON.stringify({media_id:id,original:f.path,preview:f.preview})+'\n');
   const db=s.photo.db,bucket=db.storage.from('client-media');
   // Record attempted paths before uploads so uncertain responses can be cleaned up.
   read(await bucket.upload(f.path,original,{contentType:'image/png',upsert:false}),'Original upload');
