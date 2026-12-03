@@ -127,7 +127,7 @@ function run(mode) {
 }
 async function authenticate(s) {
   const db=createClient(SUPABASE_URL,key,options);
-  const email='lensflow.photographer'+s.index+'@example.com';
+  const email='lensflow.photographer'+s.index+'@lensflow.com';
   const result=await db.auth.signInWithPassword({email,password});
   if(!result.error&&result.data.session)sessions.set(s.label,{db,token:result.data.session.access_token});
   assert.ok(!result.error&&result.data.session&&result.data.user?.id===s.user,'Fixture sign-in failed');
