@@ -81,3 +81,69 @@ Deno.test("concurrent same account recovered",async()=>{const f=fixture();f.stor
 Deno.test("concurrent different account rejected",async()=>{const f=fixture();f.store.save=async()=>{f.setSaved({...account,stripe_account_id:"acct_different"});throw new Error("duplicate");};equal((await f.run()).status,500);});
 
 Deno.test("swapped Supabase keys rejected before authentication",async()=>{const f=fixture();f.env.SUPABASE_PUBLISHABLE_KEYS=JSON.stringify({default:"sb_secret_fixture"});f.env.SUPABASE_SECRET_KEYS=JSON.stringify({default:"sb_publishable_fixture"});equal((await f.run()).status,500);equal(f.calls.length,0);});
+
+
+// Operator-enabled sandbox replacement is a distinct, stable operation.
+function recoveryFixture() {
+  const f=fixture();
+  f.env.STRIPE_SANDBOX_ACCOUNT_REPLACEMENT="studio-a-generation-2";
+  f.env.EXPECTED_STRIPE_ACCOUNT_ID="acct_1UiPnZKFIyQ1HDoE";
+  const original=f.deps.fetch;
+  f.deps.fetch=async(i,o)=>String(i).endsWith("/v1/account")
+    ?Response.json({id:f.env.EXPECTED_STRIPE_ACCOUNT_ID}):original(i,o);
+  const replacement={photographer_id:"c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc",
+    user_id:"406e9fef-99c7-499f-a31c-a53e05e1865c",
+    email:"lensflow.photographer1@lensflow.com",business_name:"LensFlow Test Studio A"};
+  f.deps.authenticate=async()=>replacement.user_id;
+  f.store.photographer=async()=>replacement;
+  return {f,replacement};
+}
+Deno.test("sandbox replacement key stable across uncertain persistence retries",async()=>{
+  const {f,replacement}=recoveryFixture();
+  f.store.save=async()=>{throw new Error("temporary failure");};
+  for(let n=0;n<2;n++){
+    equal((await f.run()).status,500);
+    equal(f.getKey(),"lensflow-photographer-"+replacement.photographer_id+"-generation-2");
+  }
+});
+Deno.test("sandbox replacement only applies to exact fixture",async()=>{
+  const {f}=recoveryFixture();
+  f.deps.authenticate=async()=>photographer.user_id;
+  f.store.photographer=async()=>photographer;
+  equal((await f.run()).status,201);
+  equal(f.getKey(),"lensflow-photographer-"+photographer.photographer_id);
+});
+Deno.test("sandbox replacement rejects changed fixture email",async()=>{
+  const {f,replacement}=recoveryFixture();
+  f.store.photographer=async()=>({...replacement,email:"different@example.test"});
+  equal((await f.run()).status,409);
+  equal(f.calls.includes("stripe"),false);
+});
+Deno.test("sandbox replacement rejects invalid operator setting",async()=>{
+  const {f}=recoveryFixture();
+  f.env.STRIPE_SANDBOX_ACCOUNT_REPLACEMENT="arbitrary";
+  equal((await f.run()).status,500);
+  equal(f.calls.includes("stripe"),false);
+});
+Deno.test("sandbox replacement preserves existing association",async()=>{
+  const {f}=recoveryFixture();
+  f.setSaved(account);
+  equal((await f.run()).status,200);
+  equal(f.calls.includes("stripe"),false);
+});
+Deno.test("Stripe idempotency conflict is logged safely and never auto-rotated",async()=>{
+  const f=fixture();
+  const original=f.deps.fetch;
+  let attempts=0;
+  f.deps.fetch=async(i,o)=>{
+    if(String(i).endsWith("/v1/account"))return original(i,o);
+    attempts++;
+    return Response.json({error:{code:"idempotency_error",message:"private details"}},{status:409});
+  };
+  const r=await f.run();
+  equal(r.status,502);
+  equal(attempts,1);
+  equal(f.logs.join(","),"stripe_create_idempotency_conflict");
+  equal((await r.text()).includes("private"),false);
+  equal(f.calls.includes("save"),false);
+});
