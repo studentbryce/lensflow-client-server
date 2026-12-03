@@ -15,7 +15,7 @@ const expired={...session,status:"expired",payment_status:"unpaid",payment_inten
 const expiry={...event,type:"checkout.session.expired",data:{object:expired}};
 function eq(a:unknown,b:unknown){if(a!==b)throw Error("Unexpected result "+JSON.stringify([a,b]));}
 function fixture(){
-  const env:Record<string,string>={STRIPE_MODE:"test",STRIPE_SECRET_KEY:"sk_test_"+"fixture",STRIPE_WEBHOOK_SIGNING_SECRET:"whsec_"+"fixture",EXPECTED_STRIPE_ACCOUNT_ID:platform,EXPECTED_SUPABASE_PROJECT_REF:"dlkgkjhshybzhydfarhg",SUPABASE_URL:"https://dlkgkjhshybzhydfarhg.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin",SUPABASE_ANON_KEY:"fixture-public"};
+  const env:Record<string,string>={STRIPE_MODE:"test",STRIPE_SECRET_KEY:"sk_test_"+"fixture",STRIPE_WEBHOOK_SIGNING_SECRET:"whsec_"+"fixture",EXPECTED_STRIPE_ACCOUNT_ID:platform,EXPECTED_SUPABASE_PROJECT_REF:"dlkgkjhshybzhydfarhg",SUPABASE_URL:"https://dlkgkjhshybzhydfarhg.supabase.co",SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_fixture" })};
   const calls:string[]=[],logs:string[]=[];
   let p:StoredPayment|null={...payment},i:Invoice|null={...invoice};
   let current:unknown=expired,piResponse:unknown=pi,platformResponse:unknown={id:platform};
@@ -29,7 +29,7 @@ function fixture(){
   const deps:Dependencies={
     env:n=>env[n],now:()=>now,log:c=>logs.push(c),
     verify:async(body,sig,secret,key,time)=>{calls.push("verify");eq(secret,"whsec_fixture");eq(key,"sk_test_fixture");eq(time,now);if(sig!=="fixture")throw Error("private signature detail");return JSON.parse(body);},
-    store:(url,key)=>{calls.push("store");eq(url,env.SUPABASE_URL);eq(key,env.SUPABASE_SERVICE_ROLE_KEY);return store;},
+    store:(url,key)=>{calls.push("store");eq(url,env.SUPABASE_URL);eq(key,"sb_secret_fixture");return store;},
     fetch:async(input,opts)=>{
       const u=String(input),h=new Headers(opts?.headers);
       eq(opts?.method,"GET");eq(opts?.redirect,"error");if(!opts?.signal)throw Error("Missing timeout");
@@ -51,7 +51,7 @@ function fixture(){
 }
 Deno.test("GET rejected",async()=>{const f=fixture();eq((await f.run({method:"GET"})).status,405);eq(f.calls.length,0);});
 Deno.test("OPTIONS rejected",async()=>{const f=fixture();eq((await f.run({method:"OPTIONS"})).status,405);eq(f.calls.length,0);});
-for(const n of ["STRIPE_MODE","STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SIGNING_SECRET","EXPECTED_STRIPE_ACCOUNT_ID","EXPECTED_SUPABASE_PROJECT_REF","SUPABASE_SERVICE_ROLE_KEY"])Deno.test("missing "+n,async()=>{const f=fixture();delete f.env[n];eq((await f.run()).status,500);eq(f.calls.length,0);});
+for(const n of ["STRIPE_MODE","STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SIGNING_SECRET","EXPECTED_STRIPE_ACCOUNT_ID","EXPECTED_SUPABASE_PROJECT_REF","SUPABASE_SECRET_KEYS"])Deno.test("missing "+n,async()=>{const f=fixture();delete f.env[n];eq((await f.run()).status,500);eq(f.calls.length,0);});
 Deno.test("live key rejected",async()=>{const f=fixture();f.env.STRIPE_SECRET_KEY="sk_live_"+"fixture";eq((await f.run()).status,500);eq(f.calls.length,0);});
 Deno.test("V1 database rejected",async()=>{const f=fixture();f.env.SUPABASE_URL="https://ewlapshtppspvwbvbcfq.supabase.co";eq((await f.run()).status,500);eq(f.calls.length,0);});
 Deno.test("missing signature rejected",async()=>{const f=fixture();eq((await f.run({signature:""})).status,400);eq(f.calls.length,0);});
@@ -85,3 +85,6 @@ Deno.test("expiry with existing evidence rejected",async()=>{const f=fixture();f
 Deno.test("expiry conditional conflict retries",async()=>{const f=fixture();f.store.expire=async()=>false;eq((await f.run({body:expiry})).status,500);eq(f.getPayment()?.status,"pending");});
 Deno.test("Stripe network failure sanitised",async()=>{const f=fixture();f.deps.fetch=async()=>{throw Error("private Stripe error");};const r=await f.run();eq(r.status,500);eq((await r.text()).includes("private"),false);eq(f.writes().length,0);});
 Deno.test("invoice changes before payment write",async()=>{const f=fixture();let n=0;f.store.invoice=async()=>++n===1?invoice:{...invoice,status:"cancelled"};eq((await f.run()).status,500);eq(f.writes().length,0);});
+
+Deno.test("publishable key in secret dictionary rejected before signature verification",async()=>{const f=fixture();f.env.SUPABASE_SECRET_KEYS=JSON.stringify({default:"sb_publishable_fixture"});eq((await f.run()).status,500);eq(f.calls.length,0);});
+Deno.test("webhook does not require publishable key dictionary",async()=>{const f=fixture();delete f.env.SUPABASE_PUBLISHABLE_KEYS;eq((await f.run()).status,200);eq(f.writes().join(","),"settle,markInvoice");});
