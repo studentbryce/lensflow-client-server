@@ -150,4 +150,19 @@ Expected 47 tests per run: 17 private table privilege denials (SQLSTATE 42501 an
 
 Default LENSFLOW_PUBLIC_MODE is unpublished (both studios hidden). For the later controlled publication lifecycle only, set LENSFLOW_PUBLIC_MODE=studio-a or studio-b in Git Bash before the same command. The mode changes assertions, never publication state. Do not publish either studio for the initial run. Published-mode expectations reflect the original persisted seed: three active services, one website settings row, one published content row, one approved review, zero portfolio items and zero featured review associations per studio. The two published-mode exposure diagnostics report RLS-05/RLS-06 separately from the 47 security tests, without printing internal identifiers. They do not assert that an exposure is desirable or must remain present. The positive portfolio/featured review and inactive/hidden/rejected item scenarios were covered in rollback-only SQL, not this persisted integration baseline.
 
-The new suite is committed but live network execution and lint verification are pending. A passing unpublished run does not establish positive public visibility; that requires the controlled publication lifecycle in EF.07.6g.7f.6. No schema, policy or fixture modifications are performed.
+The operator reported all 47 tests passed in the initial unpublished-mode run. No duration or fresh lint result was supplied. A passing unpublished run does not establish positive public visibility; that requires the controlled publication lifecycle in EF.07.6g.7f.6. No schema, policy or fixture modifications are performed.
+
+
+## EF.07.6g.7f.5 — public Express integration
+
+Start local V2 Express on port 3001 in a separate terminal (cd server; npm run dev). From the repository root:
+
+```bash
+node --env-file=.env.rls-tests.local --test documents/test-accounts/test_public_express.mjs
+npm run lint
+git status
+```
+
+The suite performs 42 GET-only tests (five directory, 23 website, 14 protected-route tests) with the same LENSFLOW_PUBLIC_MODE expectation as test_public_access.mjs. Default unpublished. Keep both studios unpublished for the first run. Anonymous Data API and local directory pre/post checks verify the expected publication set. In the published modes, exact response envelopes, public field allowlists, fixture IDs, service prices/durations, website content and abbreviated review display names are checked. The original persisted seed has no portfolio or featured review rows. Invalid slugs, unknown and unpublished websites, query parameter overrides, invalid bearer/basic/publishable-key header invariance, and anonymous requests to protected routes are tested. No user sign-in or genuine authenticated header comparison is included; that would require a separate session-based check. No database mutations, actual asset retrieval, browser rendering, or cache invalidation checks. The suite is committed but local execution and lint remain pending. Published modes are reserved for the controlled lifecycle in EF.07.6g.7f.6.
+
+Cumulative historical baseline after the initial 47 anonymous Data API tests: 1,816 passing checks, eight known weakness probes excluded.
