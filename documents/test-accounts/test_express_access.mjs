@@ -25,7 +25,7 @@ const studios = [
 ];
 const actors = studios.flatMap(studio => ['photographer','client'].map(role => ({
   studio,role,label:role+' '+studio.label,user:studio[role+'User'],
-  email:'lensflow.'+role+studio.index+'@example.com',
+  email:'lensflow.'+role+studio.index+(role==='photographer'?'@lensflow.com':'@example.com'),
 })));
 function seedId(s,table,n) {
   const h = createHash('md5').update('lensflow-v2-seed-v1:'+s.label.toLowerCase()+':'+table+':'+n).digest('hex');
