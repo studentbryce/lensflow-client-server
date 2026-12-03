@@ -1,11 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
+import { loadSupabaseConfig } from './supabaseConfig.js';
 
-if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error('Missing SUPABASE_URL or SUPABASE_ANON_KEY in server/.env');
-}
+const { url: supabaseUrl, publishableKey } = loadSupabaseConfig();
 
 /**
  * A fresh database client for ONE verified HTTP request.
@@ -19,7 +16,7 @@ export function createUserSupabaseClient(accessToken) {
         throw new Error('A verified user access token is required.');
     }
 
-    return createClient(supabaseUrl, supabaseAnonKey, {
+    return createClient(supabaseUrl, publishableKey, {
         accessToken: async () => accessToken,
         auth: {
             autoRefreshToken: false,
