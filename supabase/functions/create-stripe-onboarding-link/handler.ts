@@ -1,3 +1,4 @@
+import { loadSupabaseKeys } from "../_shared/supabaseKeys.ts";
 import { buildAppUrl, loadBrowserConfig, loadStripeConfig, requireSupabaseTarget } from "../_shared/config.ts";
 import type { EnvReader } from "../_shared/config.ts";
 import { checkBrowserRequest, getCorsHeaders, jsonResponse } from "../_shared/cors.ts";
@@ -44,8 +45,7 @@ export function createHandler(deps: Dependencies) {
       if (rejected) return rejected;
       const url = requireSupabaseTarget(deps.env);
       const { stripeSecretKey } = loadStripeConfig(deps.env);
-      const anon = required(deps.env, "SUPABASE_ANON_KEY");
-      const admin = required(deps.env, "SUPABASE_SERVICE_ROLE_KEY");
+      const { publishableKey: anon, secretKey: admin } = loadSupabaseKeys(deps.env);
       const expected = required(deps.env, "EXPECTED_STRIPE_ACCOUNT_ID");
       if (!accountId(expected) || anon === admin) throw new Error("Invalid configuration.");
       const token = /^Bearer ([^\s,]+)$/i.exec(req.headers.get("Authorization") ?? "")?.[1];
