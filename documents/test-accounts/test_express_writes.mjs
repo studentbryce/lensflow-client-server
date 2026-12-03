@@ -47,9 +47,9 @@ async function request(path, authorization, body) {
     assert.fail('Local API transport failed: '+path+' (verify V2 Express is running)');
   }
   assert.ok(res.headers.get('content-type')?.includes('application/json'),'Expected JSON from '+path);
-  let body;
-  try { body=await res.json(); } catch { assert.fail('Invalid JSON from '+path); }
-  return {status:res.status,body};
+  let responseBody;
+  try { responseBody=await res.json(); } catch { assert.fail('Invalid JSON from '+path); }
+  return {status:res.status,body:responseBody};
 }
 function bearer(actor) { return 'Bearer '+sessions.get(actor.label).token; }
 function ok(result,label) {
