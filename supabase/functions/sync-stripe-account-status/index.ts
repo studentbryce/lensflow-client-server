@@ -32,8 +32,13 @@ Deno.serve(createHandler({
         return data;
       },
       async save(photographerId, connection, status) {
+        // This table has no updated_at trigger. Advance the revision on every
+        // successful update, including when the readiness flags are unchanged.
+        const previous = Date.parse(connection.updated_at);
+        if (!Number.isFinite(previous)) throw new Error("Invalid connection revision.");
+        const next = new Date(Math.max(Date.now(), previous + 1)).toISOString();
         const { data, error } = await client.from("photographer_stripe_accounts")
-          .update(status)
+          .update({ ...status, updated_at: next })
           .eq("photographer_id", photographerId)
           .eq("stripe_account_id", connection.stripe_account_id)
           .eq("updated_at", connection.updated_at)
