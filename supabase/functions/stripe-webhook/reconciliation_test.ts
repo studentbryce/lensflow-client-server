@@ -1,0 +1,30 @@
+import { assertSettlement, reconcileSession, stripeId, verifyIntent } from "./reconciliation.ts";
+import type { StoredPayment } from "./reconciliation.ts";
+import type { Invoice } from "../create-checkout-session/checkout.ts";
+const invoice:Invoice={invoice_id:"11111111-1111-4111-8111-111111111111",client_id:"22222222-2222-4222-8222-222222222222",photographer_id:"33333333-3333-4333-8333-333333333333",invoice_number:"INV-1",total_amount:"49.95",status:"sent"};
+const account="acct_fixture",intent="pi_fixture",charge="ch_fixture",sid="cs_test_fixture";
+const payment:StoredPayment={payment_id:"44444444-4444-4444-8444-444444444444",invoice_id:invoice.invoice_id,client_id:invoice.client_id,amount:"49.95",currency:"NZD",status:"pending",stripe_account_id:account,stripe_checkout_session_id:sid,created_at:"2026-12-03T00:00:00Z",stripe_payment_intent_id:null,stripe_charge_id:null,paid_at:null};
+const metadata={payment_id:payment.payment_id,invoice_id:invoice.invoice_id,client_id:invoice.client_id,photographer_id:invoice.photographer_id};
+const session={id:sid,object:"checkout.session",livemode:false,mode:"payment",currency:"nzd",amount_total:4995,client_reference_id:invoice.invoice_id,metadata,status:"complete",payment_status:"paid",expires_at:1796256000};
+const pi={id:intent,object:"payment_intent",livemode:false,status:"succeeded",currency:"nzd",amount:4995,amount_received:4995,metadata,latest_charge:charge};
+const evidence={intent,charge};
+function eq(a:unknown,b:unknown){if(a!==b)throw Error("Unexpected result "+JSON.stringify([a,b]));}
+function reject(fn:()=>unknown){let failed=false;try{fn();}catch{failed=true;}eq(failed,true);}
+Deno.test("valid session reconciles",()=>eq(reconcileSession(session,payment,invoice,account).cents,4995));
+for(const [name,change] of [["account",{stripe_account_id:"acct_other"}],["payment ID",{payment_id:"invalid"}],["invoice",{invoice_id:"other"}],["client",{client_id:"other"}],["currency",{currency:"USD"}],["amount",{amount:"49.94"}],["missing session",{stripe_checkout_session_id:null}]] as const)Deno.test("payment mismatch "+name,()=>reject(()=>reconcileSession(session,{...payment,...change},invoice,account)));
+for(const [name,change] of [["id",{id:"cs_test_other"}],["live",{livemode:true}],["mode",{mode:"subscription"}],["total",{amount_total:1}],["currency",{currency:"usd"}],["reference",{client_reference_id:"other"}],["metadata",{metadata:{...metadata,photographer_id:"other"}}]] as const)Deno.test("session mismatch "+name,()=>reject(()=>reconcileSession({...session,...change},payment,invoice,account)));
+Deno.test("valid intent evidence",()=>eq(verifyIntent(pi,intent,4995,payment,invoice).charge,charge));
+Deno.test("expanded charge identifier",()=>eq(verifyIntent({...pi,latest_charge:{id:charge}},intent,4995,payment,invoice).charge,charge));
+for(const [name,change] of [["intent ID",{id:"pi_other"}],["object",{object:"charge"}],["live",{livemode:true}],["missing livemode",{livemode:undefined}],["status",{status:"processing"}],["amount",{amount:1}],["received",{amount_received:1}],["currency",{currency:"usd"}],["metadata client",{metadata:{...metadata,client_id:"other"}}],["metadata payment",{metadata:{...metadata,payment_id:"other"}}],["metadata invoice",{metadata:{...metadata,invoice_id:"other"}}],["metadata photographer",{metadata:{...metadata,photographer_id:"other"}}],["missing charge",{latest_charge:null}],["bad charge",{latest_charge:"pi_wrong"}]] as const)Deno.test("intent mismatch "+name,()=>reject(()=>verifyIntent({...pi,...change},intent,4995,payment,invoice)));
+Deno.test("stored intent conflict",()=>reject(()=>verifyIntent(pi,intent,4995,{...payment,stripe_payment_intent_id:"pi_other"},invoice)));
+Deno.test("stored charge conflict",()=>reject(()=>verifyIntent(pi,intent,4995,{...payment,stripe_charge_id:"ch_other"},invoice)));
+Deno.test("expanded intent identifier",()=>eq(stripeId({id:intent},"pi_"),intent));
+Deno.test("invalid intent identifier",()=>reject(()=>stripeId("pi_/bad","pi_")));
+for(const status of ["sent","overdue"])Deno.test("pending settlement "+status,()=>assertSettlement(payment,{...invoice,status},evidence));
+for(const status of ["draft","cancelled","paid"])Deno.test("pending settlement blocked "+status,()=>reject(()=>assertSettlement(payment,{...invoice,status},evidence)));
+for(const status of ["failed","refunded"])Deno.test("payment transition blocked "+status,()=>reject(()=>assertSettlement({...payment,status},invoice,evidence)));
+const successful:StoredPayment={...payment,status:"successful",paid_at:"2026-12-03T00:01:00Z",stripe_payment_intent_id:intent,stripe_charge_id:charge};
+for(const status of ["sent","overdue","paid"])Deno.test("successful replay "+status,()=>assertSettlement(successful,{...invoice,status},evidence));
+Deno.test("successful replay missing evidence",()=>reject(()=>assertSettlement({...successful,stripe_charge_id:null},invoice,evidence)));
+Deno.test("successful replay invalid timestamp",()=>reject(()=>assertSettlement({...successful,paid_at:"invalid"},invoice,evidence)));
+Deno.test("pending payment already has paid timestamp",()=>reject(()=>assertSettlement({...payment,paid_at:successful.paid_at},invoice,evidence)));
