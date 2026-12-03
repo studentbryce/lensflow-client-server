@@ -1,5 +1,5 @@
 /**
- * EF.07.6g.7b - read-only photographer RLS integration tests.
+ * EF.07.6g.7b-c - read-only photographer and client RLS integration tests.
  * Run from repository root with Node.js and installed dependencies:
  * node --env-file=.env.rls-tests.local --test documents/test-accounts/test_rls_access.mjs
  * Requires the original 68-row seed and both studios unpublished.
@@ -158,3 +158,141 @@ for (const studio of studios) {
     });
   });
 }
+
+
+// EF.07.6g.7c - independent client sessions and read authorization.
+// Preserve the photographer suite as a positive control for hidden fixture rows.
+const customerSessions = new Map();
+const customerDatasets = datasets.map(([table, field, expected]) => {
+  const visible = {
+    profiles: s => [s.clientUser],
+    galleries: s => [seedId(s,'galleries',3)],
+    website_settings: () => [],
+    website_content: () => [],
+    photographer_payment_settings: () => [],
+  };
+  return [table,field,expected,visible[table] || expected];
+});
+
+describe('Client direct Data API', () => {
+  before(async () => {
+    for (const studio of studios) {
+      const db = createClient(URL,key,{
+        auth: { persistSession:false, autoRefreshToken:false, detectSessionInUrl:false },
+      });
+      const email = 'lensflow.client' + (studio.label === 'A' ? '1' : '2') + '@example.com';
+      const { data,error } = await db.auth.signInWithPassword({ email,password });
+      if (!error && data.session) customerSessions.set(studio.label,db);
+      assert.ok(!error && data.session && data.user?.id === studio.clientUser,
+        'Client ' + studio.label + ' sign-in or fixture identity failed');
+      const verified = await db.auth.getUser();
+      assert.ok(!verified.error && verified.data.user?.id === studio.clientUser &&
+        verified.data.user.app_metadata?.lensflow_test_fixture === true,
+        'Client ' + studio.label + ' trusted fixture verification failed');
+      const profile = checkResponse(await db.from('profiles').select('user_id,role').eq('user_id',studio.clientUser),'client profile preflight');
+      assert.ok(profile.length === 1 && profile[0].role === 'client','Expected client application role');
+      const relationship = checkResponse(await db.from('clients').select('client_id,user_id,photographer_id')
+        .eq('client_id',studio.client),'client relationship preflight');
+      assert.ok(relationship.length === 1 && relationship[0].user_id === studio.clientUser &&
+        relationship[0].photographer_id === studio.photographer,'Client association mismatch');
+      const business = checkResponse(await db.from('photographer_profiles').select('photographer_id,published')
+        .eq('photographer_id',studio.photographer),'associated studio preflight');
+      assert.ok(business.length === 1 && business[0].published === false,
+        'Both studios must remain unpublished for this baseline');
+    }
+  },{ timeout:60000 });
+
+  after(async () => {
+    const failed = [];
+    for (const [label,db] of customerSessions) {
+      try {
+        const { error } = await db.auth.signOut({ scope:'local' });
+        if (error) failed.push(label);
+      } catch {
+        failed.push(label);
+      }
+    }
+    assert.equal(failed.length,0,'Client test session cleanup failed');
+  },{ timeout:30000 });
+
+  for (const studio of studios) {
+    const other = studios.find(s => s.label !== studio.label);
+    describe('Client ' + studio.label, () => {
+      for (const [table,field,fixtures,visible] of customerDatasets) {
+        test(table + ': associated fixture visibility matches policy',{ timeout:20000 },async () => {
+          const db = customerSessions.get(studio.label);
+          const rows = checkResponse(await db.from(table).select(field).in(field,fixtures(studio)),table);
+          assertIds(rows,field,visible(studio),table);
+        });
+        test(table + ': unrelated studio fixtures hidden',{ timeout:20000 },async () => {
+          const db = customerSessions.get(studio.label);
+          const rows = checkResponse(await db.from(table).select(field).in(field,fixtures(other)),table);
+          assertIds(rows,field,[],table);
+        });
+        test(table + ': unfiltered listing matches permitted IDs',{ timeout:20000 },async () => {
+          const db = customerSessions.get(studio.label);
+          const result = await db.from(table).select(field,{ count:'exact' });
+          const rows = checkResponse(result,table);
+          const expected = visible(studio);
+          assert.equal(result.count,expected.length,table + ' total visible rows');
+          assertIds(rows,field,expected,table);
+        });
+      }
+      for (const [index,label,allowed] of [
+        [1,'own unpublished gallery',false],
+        [2,'own published unpaid gallery',false],
+        [3,'own published paid gallery',true],
+      ]) {
+        test(label + ': expected visibility',{ timeout:20000 },async () => {
+          const db = customerSessions.get(studio.label);
+          const id = seedId(studio,'galleries',index);
+          const rows = checkResponse(await db.from('galleries').select('gallery_id,is_published').eq('gallery_id',id),label);
+          assertIds(rows,'gallery_id',allowed ? [id] : [],label);
+          if (allowed) assert.equal(rows[0].is_published,true,'Paid gallery must be published');
+        });
+      }
+      test('other client published paid gallery hidden',{ timeout:20000 },async () => {
+        const db = customerSessions.get(studio.label);
+        const rows = checkResponse(await db.from('galleries').select('gallery_id')
+          .eq('gallery_id',seedId(other,'galleries',3)),'unrelated paid gallery');
+        assertIds(rows,'gallery_id',[],'unrelated paid gallery');
+      });
+      test('own successful payment matches paid invoice and client',{ timeout:20000 },async () => {
+        const db = customerSessions.get(studio.label);
+        const invoiceId = seedId(studio,'invoices',3);
+        const invoices = checkResponse(await db.from('invoices').select('invoice_id,client_id,status,total_amount')
+          .eq('invoice_id',invoiceId),'paid invoice');
+        const payments = checkResponse(await db.from('payments').select('payment_id,invoice_id,client_id,status,paid_at,amount')
+          .eq('payment_id',seedId(studio,'payments',1)),'manual fixture payment');
+        assertIds(invoices,'invoice_id',[invoiceId],'paid invoice');
+        assertIds(payments,'payment_id',[seedId(studio,'payments',1)],'manual fixture payment');
+        assert.ok(invoices[0].status === 'paid' && invoices[0].client_id === studio.client &&
+          payments[0].invoice_id === invoiceId && payments[0].client_id === studio.client &&
+          payments[0].status === 'successful' && Number.isFinite(Date.parse(payments[0].paid_at)) &&
+          Number(payments[0].amount) === Number(invoices[0].total_amount),'Payment fixture consistency failed');
+      });
+      test('busy-times RPC: associated photographer permitted',{ timeout:20000 },async () => {
+        const db = customerSessions.get(studio.label);
+        const rows = checkResponse(await db.from('bookings').select('booking_date,start_time,end_time,status')
+          .eq('booking_id',seedId(studio,'bookings',1)),'client booking fixture');
+        assert.ok(rows.length === 1 && rows[0].status === 'pending','Expected pending booking');
+        const booking = rows[0];
+        const busy = checkResponse(await db.rpc('get_booking_busy_times',{
+          p_photographer_id:studio.photographer,p_date:booking.booking_date
+        }),'associated busy times');
+        assert.ok(busy.some(row => row.start_time === booking.start_time && row.end_time === booking.end_time),
+          'Expected associated occupied interval');
+      });
+      test('busy-times RPC: unrelated photographer denied',{ timeout:20000 },async () => {
+        const db = customerSessions.get(studio.label);
+        const rows = checkResponse(await db.from('bookings').select('booking_date')
+          .eq('booking_id',seedId(studio,'bookings',1)),'client booking fixture');
+        assert.equal(rows.length,1,'Expected booking date');
+        const result = await db.rpc('get_booking_busy_times',{
+          p_photographer_id:other.photographer,p_date:rows[0].booking_date
+        });
+        assert.equal(result.error?.code,'42501','Expected explicit authorization denial');
+      });
+    });
+  }
+});
