@@ -2,7 +2,7 @@ import { loadSupabaseKeys } from "../_shared/supabaseKeys.ts";
 import { loadBrowserConfig, loadStripeConfig, requireSupabaseTarget, buildAppUrl } from "../_shared/config.ts";
 import type { EnvReader } from "../_shared/config.ts";
 import { checkBrowserRequest, getCorsHeaders, jsonResponse } from "../_shared/cors.ts";
-import { accountId, isUuid, toMinorUnits, paymentMatches, canRetryUnresolved, validateSession, openSession } from "./checkout.ts";
+import { accountId, isUuid, toMinorUnits, paymentMatches, canRetryUnresolved, validateSession, openSession, checkoutUnavailableReason } from "./checkout.ts";
 import type { Invoice, Payment } from "./checkout.ts";
 export interface User { id: string; email?: string }
 export interface Client { client_id:string; user_id:string; photographer_id:string }
@@ -112,6 +112,7 @@ export function createHandler(d:Dependencies){
           // Start a fresh attempt only on a subsequent request, after all checks.
           return conflict("The previous payment session expired. Please try again.");
         }
+        d.log(checkoutUnavailableReason(session,d.now()));
         return conflict("This payment is awaiting confirmation or reconciliation.");
       }
       if(!canRetryUnresolved(payment.created_at,d.now()))return conflict();
@@ -140,7 +141,10 @@ export function createHandler(d:Dependencies){
       if(!session)throw new StripeFailure(502);
       // Persist even if the returned session is no longer open (e.g. idempotent replay).
       if(!await store.attach(payment,session.id))return conflict("Payment session could not be confirmed. Please try again.");
-      if(!openSession(session,d.now()))return conflict("This payment is awaiting confirmation or reconciliation.");
+      if(!openSession(session,d.now())){
+        d.log(checkoutUnavailableReason(session,d.now()));
+        return conflict("This payment is awaiting confirmation or reconciliation.");
+      }
       if(!await stillPayable())return conflict("Invoice or payment account has changed.");
       return reply({success:true,reused:false,payment_id:payment.payment_id,checkout_session_id:session.id,url:session.url},200);
     }catch(e){
