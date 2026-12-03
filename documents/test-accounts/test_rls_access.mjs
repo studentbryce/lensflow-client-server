@@ -21,12 +21,12 @@ assert.ok(!process.env.SUPABASE_SECRET_KEY && !process.env.SUPABASE_SERVICE_ROLE
   'Use a separate environment without privileged keys');
 
 const studios = [
-  { label: 'A', email: 'lensflow.photographer1@example.com',
+  { label: 'A', email: 'lensflow.photographer1@lensflow.com',
     user: '406e9fef-99c7-499f-a31c-a53e05e1865c',
     photographer: 'c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc',
     client: 'e4eedc0c-5a41-4200-bce6-0098d453880b',
     clientUser: '2cb4fcb6-92e6-4ef9-be2f-29556bf70808' },
-  { label: 'B', email: 'lensflow.photographer2@example.com',
+  { label: 'B', email: 'lensflow.photographer2@lensflow.com',
     user: '0d062ade-8b4e-47c0-b388-cf5bed73da68',
     photographer: '14d412f6-f636-4d99-890b-17c039a2fde6',
     client: 'c7d21015-fe9b-49dc-89ed-43a735bfe177',
