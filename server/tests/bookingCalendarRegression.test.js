@@ -71,8 +71,11 @@ test('all booking and calendar endpoint handlers require JWT middleware', () => 
 test('server database client uses caller token, not a service-role key', () => {
   const content = source('server/src/config/supabaseUser.js');
   assert.match(content, /accessToken:\s*async\s*\(\)\s*=>\s*accessToken/);
-  assert.match(content, /SUPABASE_ANON_KEY/);
-  assert.doesNotMatch(content, /process\.env\.SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(content, /loadSupabaseConfig\(\)/);
+  assert.match(content, /createClient\(supabaseUrl,\s*publishableKey/);
+  const config = source('server/src/config/supabaseConfig.js');
+  assert.match(config, /SUPABASE_PUBLISHABLE_KEY/);
+  assert.doesNotMatch(content + config, /process\.env\.SUPABASE_(?:SERVICE_ROLE_KEY|SECRET_KEY|SECRET_KEYS)|env\.SUPABASE_(?:SERVICE_ROLE_KEY|SECRET_KEY|SECRET_KEYS)/);
 });
 
 test('overlapping confirmed and pending booking intervals block new booking slots', () => {
