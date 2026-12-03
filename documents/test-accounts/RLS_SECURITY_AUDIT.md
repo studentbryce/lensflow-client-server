@@ -74,3 +74,12 @@ SQL simulated claims test PostgreSQL authorization, not token verification. HTTP
 EF.07.6g.7e testing and documentation are complete, not remediation. EF.07.6g.7f anonymous/public website publication lifecycle and genuine anonymous Data API/HTTP tests remain pending implementation; initial source and grant review completed. EF.07.6g.7g private gallery/Storage object access and EF.07.6g.7h consolidated verification remain outstanding. Also outstanding: fresh signup, expired/revoked JWT behaviour, broader mutation coverage, actual Stripe sandbox integration, resolution of production blockers, and final regression after architectural changes.
 
 No production deployment or live payment approval is implied by this audit.
+
+
+## EF.07.6g.7f.3 — rollback-only anonymous publication verification
+
+Executed against LensFlow_V2 using test_public_rollback.sql (final script correction commit 246f02216d6ea5e3d98a102991c328c6c809044f). Five phases: both unpublished, A published, both unpublished, B published, both unpublished. Actual database role anon, simulated anonymous claims, no HTTP requests. Temporary portfolio metadata uses example.invalid URLs, not real Storage objects.
+
+Results: 161 passing checks (35 exact public table ID checks, 85 private SELECT privilege denials, 20 public review RPC checks, 16 non-approved review visibility checks, five anonymous write grant checks), zero unexpected failures, plus four diagnostic probes reproducing RLS-05 and RLS-06 for both studios. Anonymous direct table reads expose published photographer user_id and approved review client_id/booking_id; restricted review RPC output does not expose those client/booking identifiers. These are open findings, not passing security checks. Phase passes: 29, 37, 29, 37, 29. First execution encountered JSON operator precedence error; corrected and rerun successfully. Independent before/after full-content fingerprints matched for all 24 application tables and storage.objects on both attempts; 76 application rows remained, zero Storage objects. Neither site was persistently published. No schema or policy changes.
+
+Cumulative historical passing checks: 1,769 (1,608 prior + 161); eight known weakness probes across four findings (RLS-02, RLS-03, RLS-05, RLS-06), excluded from pass total. Genuine anonymous Data API and public Express HTTP lifecycle testing remain pending. SQL tests do not verify browser rendering, network gateway behaviour or actual asset access. Run only the entire SQL file against the isolated V2 fixture project, preserving its final ROLLBACK.
