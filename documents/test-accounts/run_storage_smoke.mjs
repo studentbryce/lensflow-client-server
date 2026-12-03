@@ -31,7 +31,7 @@ function read(r,label){assert.ok(!r.error,label+' failed ('+(r.error?.code||r.er
 function active(){assert.ok(!interrupted,'Interrupted; cleaning up');}
 async function check(label,fn){active();await fn();passed++;process.stdout.write('PASS '+label+'\n');}
 async function login(s,role){
-  const db=make(),uid=role==='photographer'?s.uid:s.cuid,email='lensflow.'+role+s.index+'@example.com';
+  const db=make(),uid=role==='photographer'?s.uid:s.cuid,email='lensflow.'+role+s.index+(role==='photographer'?'@lensflow.com':'@example.com');
   const r=await db.auth.signInWithPassword({email,password});
   if(r.data?.session)sessions.push(db);
   assert.ok(!r.error&&r.data.session&&r.data.user?.id===uid,'Fixture login failed');
