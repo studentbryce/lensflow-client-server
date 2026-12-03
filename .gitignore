@@ -29,3 +29,6 @@ dist-ssr
 .env.development
 .env.production
 .env.*.local
+
+# Local test account credentials
+.env.test-accounts
