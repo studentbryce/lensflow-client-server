@@ -206,18 +206,18 @@ Stripe credentials are only required when deploying and testing payment-related 
 
 ### 5.1 Frontend Environment
 
-Create an untracked `.env.local` file in the repository root.
+Copy `.env.example` to an untracked `.env.local` file in the repository root. If you already use `.env`, update that file instead and check for overriding `.env.local` values.
 
 ```dotenv
-VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_PUBLIC_SUPABASE_KEY
+VITE_SUPABASE_URL=https://dlkgkjhshybzhydfarhg.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=REPLACE_WITH_V2_PUBLISHABLE_KEY
 ```
 
-Replace the placeholders with the appropriate Supabase project values.
+Replace the key placeholder with the `sb_publishable_` key from the LensFlow_V2 Dashboard (Settings > API Keys). The V2 configuration currently requires the exact dedicated project URL shown above. It rejects V1, other project URLs, legacy JWT keys and privileged secret keys.
 
 Only public Supabase keys should be exposed through Vite environment variables.
 
-**Important:** Never place a Supabase service-role key, Stripe secret key or other privileged credential in a variable prefixed with `VITE_`.
+**Important:** Never place a Supabase secret key, legacy service-role key, Stripe secret key or other privileged credential in a variable prefixed with `VITE_`.
 
 ### 5.2 Express Environment
 
@@ -227,15 +227,17 @@ Configure the following values:
 
 ```dotenv
 PORT=3001
-SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-SUPABASE_ANON_KEY=YOUR_PUBLIC_SUPABASE_KEY
+SUPABASE_URL=https://dlkgkjhshybzhydfarhg.supabase.co
+SUPABASE_PUBLISHABLE_KEY=REPLACE_WITH_V2_PUBLISHABLE_KEY
 ```
 
-The frontend and backend must reference the same Supabase project.
+Use the same V2 publishable key in both applications. Express verifies user JWTs and uses user-scoped database clients so RLS remains enforced. Privileged operations remain in the hardened Edge Functions.
+
+Both local configuration validators are covered by `node --test server/tests/supabaseConfig.test.js` (run from the repository root). A successful startup validates configuration format, not hosted credentials or database access.
 
 The backend reads `server/.env` when started from the `server` directory.
 
-Do not commit or distribute privileged credentials.
+Do not commit local `.env` files or distribute privileged credentials. Keep the legacy API keys enabled until migration and hosted integration verification are complete. See [Edge Function deployment guidance](documents/edge-functions/README.md) for the separate runtime environment.
 
 ### 5.3 Install and Start the Frontend
 
