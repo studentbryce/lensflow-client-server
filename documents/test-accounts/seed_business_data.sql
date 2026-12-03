@@ -58,8 +58,8 @@ BEGIN
 
   SELECT count(*) INTO matched
   FROM (VALUES
-    ('406e9fef-99c7-499f-a31c-a53e05e1865c'::uuid,'lensflow.photographer1@example.com','photographer'),
-    ('0d062ade-8b4e-47c0-b388-cf5bed73da68'::uuid,'lensflow.photographer2@example.com','photographer'),
+    ('406e9fef-99c7-499f-a31c-a53e05e1865c'::uuid,'lensflow.photographer1@lensflow.com','photographer'),
+    ('0d062ade-8b4e-47c0-b388-cf5bed73da68'::uuid,'lensflow.photographer2@lensflow.com','photographer'),
     ('2cb4fcb6-92e6-4ef9-be2f-29556bf70808'::uuid,'lensflow.client1@example.com','client'),
     ('372518b6-6e4b-4444-8ef4-7795edc00fbc'::uuid,'lensflow.client2@example.com','client')
   ) f(id,email,role)
