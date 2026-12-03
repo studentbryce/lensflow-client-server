@@ -86,13 +86,30 @@ export function createHandler(deps: Dependencies) {
         deps.log("stripe_platform_check_failed");
         return reply({ error: "Could not verify payment environment." }, 503);
       }
+      // Temporary operator-controlled V2 sandbox recovery. Never rotate on an API error,
+      // timeout, changed email or browser request. Keep the replacement key stable on retries.
+      const recovery = deps.env("STRIPE_SANDBOX_ACCOUNT_REPLACEMENT");
+      if (recovery !== undefined && (
+        recovery !== "studio-a-generation-2" || browser.appEnv !== "development" ||
+        url !== "https://dlkgkjhshybzhydfarhg.supabase.co" ||
+        expectedStripe !== "acct_1UiPnZKFIyQ1HDoE"
+      )) throw new Error("Invalid sandbox recovery configuration.");
+      const replacing = recovery === "studio-a-generation-2" &&
+        photographer.photographer_id === "c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc" &&
+        photographer.user_id === "406e9fef-99c7-499f-a31c-a53e05e1865c";
+      if (replacing && (photographer.email !== "lensflow.photographer1@lensflow.com" ||
+        photographer.business_name !== "LensFlow Test Studio A")) {
+        return reply({ error: "Sandbox recovery fixture does not match." }, 409);
+      }
+      const idempotencyKey = "lensflow-photographer-" + photographer.photographer_id +
+        (replacing ? "-generation-2" : "");
       let stripeId: string;
       try {
         const response = await deps.fetch("https://api.stripe.com/v2/core/accounts", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
           headers: { ...stripeHeaders, "Content-Type": "application/json",
             "Stripe-Version": "2026-07-29.dahlia",
-            "Idempotency-Key": "lensflow-photographer-" + photographer.photographer_id },
+            "Idempotency-Key": idempotencyKey },
           body: JSON.stringify({
             contact_email: photographer.email,
             display_name: photographer.business_name,
@@ -105,7 +122,10 @@ export function createHandler(deps: Dependencies) {
           }),
         });
         if (!response.ok) {
-          deps.log("stripe_create_rejected");
+          // Only log a fixed allowlisted diagnostic; never raw Stripe response content.
+          const failure = await response.json().catch(() => null);
+          deps.log(response.status === 409 && failure?.error?.code === "idempotency_error"
+            ? "stripe_create_idempotency_conflict" : "stripe_create_rejected");
           return reply({ error: "Stripe account creation failed." }, 502);
         }
         const data = await response.json();
