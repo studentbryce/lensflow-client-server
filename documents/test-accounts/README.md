@@ -94,4 +94,25 @@ The HTTP suite is fixed to http://127.0.0.1:3001/api and refuses redirects. It a
 
 Expected 214 tests: 94 authentication checks (23 protected GET paths with four invalid/missing credential scenarios, public health, tampered genuine JWT), 30 authorization checks per account across four accounts. Selected private list/detail endpoints check exact fixture IDs and foreign identifiers; shared bookings are intentionally accessible to both roles under RLS. Client invoice endpoints exclude drafts, although direct RLS still permits them. Gallery checks distinguish unpublished, unpaid, paid and unrelated galleries. Busy-time RPC responses expose only occupied intervals. Error responses must have exact HTTP status and application error code; missing and foreign records must yield identical error envelopes.
 
-The test suite has not yet been run locally. It is not exhaustive: write endpoints, expired/revoked JWT behaviour, full positive data assertions on messages/reviews/dashboard/calendar/website, public publication tests, Storage objects and production deployment remain outside this checkpoint. No actual credentials are committed.
+The read-only Express suite passed all 214 tests on 3 December 2026 (49,565.7944 ms), with zero failures, cancellations or skips, as reported by the operator. It is not exhaustive: write endpoints, expired/revoked JWT behaviour, full positive data assertions on messages/reviews/dashboard/calendar/website, public publication tests, Storage objects and production deployment remain outside this checkpoint. No actual credentials are committed.
+
+
+## Identity and privilege-escalation checks (EF.07.6g.7e)
+
+The rollback-only SQL script test_identity_rollback.sql was executed against LensFlow_V2 on 3 December 2026. It returned 70 probes, 66 expected denials, four known weakness reproductions and zero unexpected outcomes. Both clients could directly modify their own booking amount (RLS-02); both photographers could directly change their own invoice status (RLS-03). These are unresolved production blockers, not passing security tests. Each probe was rolled back in a subtransaction and the entire transaction was rolled back. Independent before/after fingerprints of 18 tables matched. The SQL uses simulated authenticated claims rather than verifying genuine JWTs. Its Stripe account test verifies write denial on an empty table; initial provisioning remains untested.
+
+### Opt-in Express negative PATCH suite (EF.07.6g.7e.6)
+
+Use the existing V2 Express server on port 3001 and the existing ignored .env.rls-tests.local. Before running, stop other application writes (including browser sessions and concurrent test processes). Confirm this is the isolated original two-studio synthetic fixture environment. The script will refuse unexpected visible fixture IDs, counts, booking/invoice states, or published studios. It verifies all four Auth identities and Express identities, roles and fixture associations. It takes SHA-256 snapshots of all columns visible to the two photographer sessions across 18 tables, checks affected tables in both studios before and after each PATCH, and compares final snapshots. An unexpected outcome stops further PATCH attempts. No privileged key is used.
+
+From Git Bash at repository root, with the local V2 Express server running in a separate terminal:
+
+```bash
+LENSFLOW_ENABLE_NEGATIVE_WRITES=1 node --env-file=.env.rls-tests.local --test documents/test-accounts/test_express_writes.mjs
+npm run lint
+git status
+```
+
+Expected 60 tests: four invalid-authentication requests, 18 prohibited operations per photographer, ten per client. Exact HTTP status and application error codes are asserted. The previous 214 read-only Express tests are unchanged. Live execution is pending.
+
+**Important:** HTTP requests are not part of the SQL rollback transaction. If a request unexpectedly succeeds, is interrupted, or any integrity check fails, stop the Express server and all application writes; do not rerun the suite or seed script. Inspect the affected synthetic rows and dependencies with a read-only V2 SQL query, compare with the seed and prior baseline, then review any targeted restoration separately. Do not perform an automatic reset or overwrite. The authenticated snapshots cover visible fixture rows in the 18 listed tables, not every possible database side effect or hidden row; an independent privileged read-only before/after verification is recommended. Do not use this suite on production or real customer data. The suite performs PATCH attempts only (plus read requests and session creation/cleanup); no media deletion, signup or Stripe operations.
