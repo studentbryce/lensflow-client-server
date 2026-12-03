@@ -26,6 +26,31 @@ Websites remain unpublished unless explicitly published later via the UI. Galler
 
 ## Verification
 
-On 3 December 2026 the full script completed against V2 with ROLLBACK instead of COMMIT, including internal counts and financial consistency checks. A subsequent read-only query confirmed services, bookings, invoices, payments, messages and website settings remained empty. Persistent seeding and repeat-run verification are separate steps.
+On 3 December 2026 the full script completed against V2 with ROLLBACK instead of COMMIT, including internal counts and financial consistency checks. A subsequent read-only query confirmed services, bookings, invoices, payments, messages and website settings remained empty. Persistent seeding completed on 3 December 2026. Independent verification found 68 business rows across 14 tables. Repeat execution preserved all 14 table-content fingerprints. Photographer A and Client A populated application smoke tests passed as reported by the operator.
 
 Test actual access using ordinary publishable-key clients and authenticated sessions, never the privileged SQL editor or secret key as proof of RLS. Public signup, payment workflows, media delivery and cross-account authorization still require independent testing.
+
+
+## Photographer RLS integration tests (EF.07.6g.7b)
+
+The read-only suite uses independent real user sessions for both synthetic photographers, with no administrative keys. Keep both studios unpublished and retain the original seeded records. It checks exact fixture IDs, not just row counts, and fails on unexpected query or transport errors. Each photographer is tested against 17 populated tables and the booking busy-times RPC (53 tests per photographer, 106 total).
+
+Create a separate root file named .env.rls-tests.local (covered by the repository's *.local ignore rule):
+
+```dotenv
+SUPABASE_URL=https://dlkgkjhshybzhydfarhg.supabase.co
+SUPABASE_PUBLISHABLE_KEY=REPLACE_WITH_V2_PUBLISHABLE_KEY
+TEST_ACCOUNT_PASSWORD=REPLACE_WITH_EXISTING_TEST_PASSWORD
+```
+
+Never include a secret or service-role key in this file. Use the same password used to create the synthetic accounts. Do not commit credentials. Verify the file is ignored with git check-ignore .env.rls-tests.local.
+
+Run from the repository root using the installed Node.js dependencies:
+
+```bash
+node --env-file=.env.rls-tests.local --test documents/test-accounts/test_rls_access.mjs
+```
+
+Expected: 106 passed, zero failed, subject to genuine hosted verification. The suite validates the V2 URL, confirmed fixture identity via Auth getUser and app_metadata, application role and business associations before testing. Sign-out uses local scope to preserve manual browser sessions. Do not change fixture records or publish websites during execution.
+
+These tests verify read isolation only. Write authorization, client sessions, Express endpoints, public access, empty tables and real Storage objects require separate checkpoints. A passing suite is not a production security sign-off. The suite has not yet been executed with live credentials.
