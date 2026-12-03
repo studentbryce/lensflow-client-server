@@ -35,10 +35,12 @@ test('rejects invalid image content and watermark text', async () => {
   assert.equal(output.width, 600);
 });
 
-test('watermark uses one solid, 50% opacity fill without outlined lettering', async () => {
+test('watermark uses one solid, 31% opacity fill without outlined lettering', async () => {
   const { buildWatermarkSvg } = await import('../src/services/imagePreviewProcessor.js');
   const svg = buildWatermarkSvg(1238, 1600, 'RLS Test Photography').toString('utf8');
   assert.match(svg, /fill="#E6E6E6"/);
+  assert.match(svg, /fill-opacity="0\.31"/);
+  assert.doesNotMatch(svg, /\bstroke(?:-width|-opacity)?\s*=/);
   assert.match(svg, /patternTransform="rotate\(-28\)"/);
   assert.match(svg, /RLS Test Photography/);
 });
@@ -47,11 +49,20 @@ test('repeated labels have generous spacing and longer names receive wider tiles
   const { buildWatermarkSvg } = await import('../src/services/imagePreviewProcessor.js');
   const shortSvg = buildWatermarkSvg(1238, 1600, 'Photo').toString('utf8');
   const longSvg = buildWatermarkSvg(1238, 1600, 'RLS Test Photography').toString('utf8');
-  const width = svg => Number(svg.match(/<pattern id="wm" width="(\d+)"/)[1]);
-  const height = svg => Number(svg.match(/<pattern id="wm" width="\d+" height="(\d+)"/)[1]);
-  assert.ok(width(longSvg) > width(shortSvg));
-  assert.ok(width(longSvg) > 500, 'label repetitions should be separated');
-  assert.ok(height(longSvg) >= 200, 'diagonal rows should be separated');
+  const dimensions = svg => {
+    const pattern = svg.match(/<pattern\b[^>]*\bid="wm"[^>]*>/);
+    assert.ok(pattern, 'watermark pattern must exist');
+    const width = pattern[0].match(/\bwidth="(\d+)"/);
+    const height = pattern[0].match(/\bheight="(\d+)"/);
+    assert.ok(width, 'watermark pattern must have a numeric width');
+    assert.ok(height, 'watermark pattern must have a numeric height');
+    return { width: Number(width[1]), height: Number(height[1]) };
+  };
+  const shortTile = dimensions(shortSvg);
+  const longTile = dimensions(longSvg);
+  assert.ok(longTile.width > shortTile.width);
+  assert.ok(longTile.width > 500, 'label repetitions should be separated');
+  assert.ok(longTile.height >= 200, 'diagonal rows should be separated');
 });
 
 test('updated watermark is visibly composited on a preview and leaves original unchanged', async () => {
