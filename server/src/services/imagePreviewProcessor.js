@@ -108,6 +108,7 @@ function normaliseWatermarkText(value) {
     .replace(/\s+/g, ' ');
 
   // Prevent invalid XML control characters.
+  // eslint-disable-next-line no-control-regex -- Explicit XML control-character validation.
   if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/u.test(normalised)) {
     throw new ImagePreviewError(
       'Watermark contains unsupported characters.'
