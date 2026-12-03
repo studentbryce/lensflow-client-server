@@ -1,7 +1,7 @@
 # LensFlow V2 — RLS and authorization security audit
 
 Audit date: 3 December 2026
-Scope: EF.07.6g.7a–7e, isolated LensFlow_V2 (dlkgkjhshybzhydfarhg), develop/v2.
+Scope: EF.07.6g.7a–7f, isolated LensFlow_V2 (dlkgkjhshybzhydfarhg), develop/v2.
 Status: development authorization baseline verified; NOT production security approval.
 
 ## Evidence and test results
@@ -47,8 +47,8 @@ Priority is a production-impact assessment, not an assertion that every finding 
 | RLS-02 | Client can directly modify own booking total | High | Runtime reproduced for both clients (2 probes); production blocker | V2.7 booking/API hardening |
 | RLS-03 | Photographer can directly change owned invoice status to paid | High | Runtime reproduced for both photographers (2 probes); production blocker | V2.4 |
 | RLS-04 | Media favourite insertion lacks referenced-media eligibility check | Medium | Policy review; actual media objects not tested | V2.3 |
-| RLS-05 | Published photographer table exposes internal identifiers and contact fields | Medium | Grants/policy review; distinguish intentional contact fields from unnecessary identifiers | V2.7 |
-| RLS-06 | Public review table exposes client and booking identifiers | Medium | Grants/policy review; restricted review RPC exists | V2.7 |
+| RLS-05 | Published photographer table exposes internal identifiers and contact fields | Medium | Runtime reproduced in rollback-only anonymous SQL; distinguish intentional contact fields from unnecessary identifiers | V2.7 |
+| RLS-06 | Public review table exposes client and booking identifiers | Medium | Runtime reproduced in rollback-only anonymous SQL; restricted review RPC exists | V2.7 |
 | RLS-07 | Payment invoice/client consistency lacks composite FK | High | Schema review; ordinary clients have no payment writes | V2.4 |
 | RLS-08 | Public bucket objects may remain reachable after unpublishing | Medium | Architecture review; actual objects not tested | V2.3 |
 | RLS-09 | Calendar integration OAuth tokens readable by associated photographer | High | Schema/grant/policy review; token-bearing fixture not tested | V2.7 |
@@ -71,7 +71,7 @@ SQL simulated claims test PostgreSQL authorization, not token verification. HTTP
 
 ## Remaining gates
 
-EF.07.6g.7e testing and documentation are complete, not remediation. EF.07.6g.7f anonymous/public website publication lifecycle and genuine anonymous Data API/HTTP tests remain pending implementation; initial source and grant review completed. EF.07.6g.7g private gallery/Storage object access and EF.07.6g.7h consolidated verification remain outstanding. Also outstanding: fresh signup, expired/revoked JWT behaviour, broader mutation coverage, actual Stripe sandbox integration, resolution of production blockers, and final regression after architectural changes.
+EF.07.6g.7e testing and documentation are complete, not remediation. EF.07.6g.7f anonymous/public website verification is complete; see the closeout below. EF.07.6g.7g private gallery/Storage object access and EF.07.6g.7h consolidated verification remain outstanding. Also outstanding: fresh signup, expired/revoked JWT behaviour, broader mutation coverage, actual Stripe sandbox integration, resolution of production blockers, and final regression after architectural changes.
 
 No production deployment or live payment approval is implied by this audit.
 
@@ -82,4 +82,15 @@ Executed against LensFlow_V2 using test_public_rollback.sql (final script correc
 
 Results: 161 passing checks (35 exact public table ID checks, 85 private SELECT privilege denials, 20 public review RPC checks, 16 non-approved review visibility checks, five anonymous write grant checks), zero unexpected failures, plus four diagnostic probes reproducing RLS-05 and RLS-06 for both studios. Anonymous direct table reads expose published photographer user_id and approved review client_id/booking_id; restricted review RPC output does not expose those client/booking identifiers. These are open findings, not passing security checks. Phase passes: 29, 37, 29, 37, 29. First execution encountered JSON operator precedence error; corrected and rerun successfully. Independent before/after full-content fingerprints matched for all 24 application tables and storage.objects on both attempts; 76 application rows remained, zero Storage objects. Neither site was persistently published. No schema or policy changes.
 
-Cumulative historical passing checks: 1,769 (1,608 prior + 161); eight known weakness probes across four findings (RLS-02, RLS-03, RLS-05, RLS-06), excluded from pass total. Genuine anonymous Data API and public Express HTTP lifecycle testing remain pending. SQL tests do not verify browser rendering, network gateway behaviour or actual asset access. Run only the entire SQL file against the isolated V2 fixture project, preserving its final ROLLBACK.
+Cumulative historical passing checks: 1,769 (1,608 prior + 161); eight known weakness probes across four findings (RLS-02, RLS-03, RLS-05, RLS-06), excluded from pass total. Genuine anonymous Data API and public Express HTTP lifecycle testing subsequently passed; see the closeout below. SQL tests do not verify browser rendering, network gateway behaviour or actual asset access. Run only the entire SQL file against the isolated V2 fixture project, preserving its final ROLLBACK.
+
+
+## EF.07.6g.7f.7 — public access verification closeout
+
+Operator-reported initial unpublished-mode runs: 47/47 anonymous Data API tests and 42/42 public Express tests. After correction of the native URL constructor shadowing in run_public_lifecycle.mjs (commit 688acc3a6e080b21e73e5689d0d2bc8a41ce3ff8), the operator reported successful completion of all five lifecycle phases, 445/445 repeated test executions (89 per phase), and matching 44 owner-scoped table snapshots. The final public Express run reported 42 passes, zero failures/cancellations/skips/todos, 2,951.5819 ms. Fresh lint output and individual published-mode exposure diagnostic lines were not supplied; do not infer additional weakness reproductions from the lifecycle success summary alone.
+
+Independent post-run privileged comparison against PUBLIC_LIFECYCLE_BASELINE.md (commit 30dfab97e11edcd418b15846d037a4069e1638b4): 25/25 matching table counts and fingerprints (24 application tables plus storage.objects), zero mismatches, 76 application rows, zero Storage objects. Both exact synthetic studio publication flags are false. Only photographer_profiles.updated_at was excluded from the fingerprint comparison. No emergency recovery or reseeding required. The earlier failed runner invocation occurred in the initial unpublished phase; its independent comparison also matched 25/25.
+
+Verified publication lifecycle at the hosted Data API and local Express boundaries: neither studio public initially; only A visible when A published; both hidden after A unpublished; only B visible when B published; both hidden after B unpublished. The tested private endpoints remain inaccessible anonymously and populated public Express responses match the explicit field allowlists. The original seed has no persisted portfolio or featured review rows; positive visibility for these and inactive/hidden/rejected item restrictions were exercised in rollback-only SQL, not the HTTP lifecycle. Actual Storage retrieval, browser rendering, CDN/cache invalidation, genuine authenticated header comparison on public routes, and the website-management save workflow remain unverified.
+
+EF.07.6g.7f is complete as a verification milestone, not remediation. The distinct historical passing baseline is 1,858 (1,608 through identity verification + 161 SQL publication checks + 47 anonymous Data API + 42 public Express). Record 445 additional repeated executions separately; do not add them to the distinct baseline. Eight confirmed weakness probes across RLS-02, RLS-03, RLS-05 and RLS-06 remain excluded from the passing count. All 11 findings remain open. Next: EF.07.6g.7g private gallery and Storage access.
