@@ -70,4 +70,28 @@ npm run lint
 git status
 ```
 
-Expected total: 222 tests, zero failed, subject to hosted execution. The client extension has not yet been executed with live credentials. These are read-only authorization tests; write authorization, Express API access, public website visibility and actual Storage access remain separate checkpoints.
+Expected total: 222 tests, zero failed, subject to hosted execution. The expanded photographer/client suite passed all 222 tests on 3 December 2026, as reported by the operator. These are read-only authorization tests; write authorization, Express API access, public website visibility and actual Storage access remain separate checkpoints.
+
+
+## Express API integration tests (EF.07.6g.7d)
+
+Start the V2 Express server in a separate terminal from the repository root:
+
+```bash
+cd server
+npm run dev
+```
+
+Verify server/.env targets LensFlow_V2 and contains the modern SUPABASE_PUBLISHABLE_KEY (not a secret key). Use port 3001. In a second terminal at the repository root, reuse .env.rls-tests.local:
+
+```bash
+node --env-file=.env.rls-tests.local --test documents/test-accounts/test_express_access.mjs
+npm run lint
+git status
+```
+
+The HTTP suite is fixed to http://127.0.0.1:3001/api and refuses redirects. It authenticates the four synthetic users with the V2 publishable key, verifies identity/role/fixture marker and association, then sends genuine bearer tokens to Express. It runs GET requests only; sign-in and local-scope sign-out create/revoke test sessions. Do not run against a different local app or publish/change fixtures during testing. The React frontend need not be running.
+
+Expected 214 tests: 94 authentication checks (23 protected GET paths with four invalid/missing credential scenarios, public health, tampered genuine JWT), 30 authorization checks per account across four accounts. Selected private list/detail endpoints check exact fixture IDs and foreign identifiers; shared bookings are intentionally accessible to both roles under RLS. Client invoice endpoints exclude drafts, although direct RLS still permits them. Gallery checks distinguish unpublished, unpaid, paid and unrelated galleries. Busy-time RPC responses expose only occupied intervals. Error responses must have exact HTTP status and application error code; missing and foreign records must yield identical error envelopes.
+
+The test suite has not yet been run locally. It is not exhaustive: write endpoints, expired/revoked JWT behaviour, full positive data assertions on messages/reviews/dashboard/calendar/website, public publication tests, Storage objects and production deployment remain outside this checkpoint. No actual credentials are committed.
