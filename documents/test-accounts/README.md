@@ -163,6 +163,48 @@ npm run lint
 git status
 ```
 
-The suite performs 42 GET-only tests (five directory, 23 website, 14 protected-route tests) with the same LENSFLOW_PUBLIC_MODE expectation as test_public_access.mjs. Default unpublished. Keep both studios unpublished for the first run. Anonymous Data API and local directory pre/post checks verify the expected publication set. In the published modes, exact response envelopes, public field allowlists, fixture IDs, service prices/durations, website content and abbreviated review display names are checked. The original persisted seed has no portfolio or featured review rows. Invalid slugs, unknown and unpublished websites, query parameter overrides, invalid bearer/basic/publishable-key header invariance, and anonymous requests to protected routes are tested. No user sign-in or genuine authenticated header comparison is included; that would require a separate session-based check. No database mutations, actual asset retrieval, browser rendering, or cache invalidation checks. The suite is committed but local execution and lint remain pending. Published modes are reserved for the controlled lifecycle in EF.07.6g.7f.6.
+The suite performs 42 GET-only tests (five directory, 23 website, 14 protected-route tests) with the same LENSFLOW_PUBLIC_MODE expectation as test_public_access.mjs. Default unpublished. Keep both studios unpublished for the first run. Anonymous Data API and local directory pre/post checks verify the expected publication set. In the published modes, exact response envelopes, public field allowlists, fixture IDs, service prices/durations, website content and abbreviated review display names are checked. The original persisted seed has no portfolio or featured review rows. Invalid slugs, unknown and unpublished websites, query parameter overrides, invalid bearer/basic/publishable-key header invariance, and anonymous requests to protected routes are tested. No user sign-in or genuine authenticated header comparison is included; that would require a separate session-based check. No database mutations, actual asset retrieval, browser rendering, or cache invalidation checks. The operator reported all 42 public Express tests passed in unpublished mode. No duration or fresh lint result was provided. Published modes are reserved for the controlled lifecycle in EF.07.6g.7f.6.
 
 Cumulative historical baseline after the initial 47 anonymous Data API tests: 1,816 passing checks, eight known weakness probes excluded.
+
+
+## EF.07.6g.7f.6 — controlled publication lifecycle
+
+Pre-run privileged baseline: [PUBLIC_LIFECYCLE_BASELINE.md](PUBLIC_LIFECYCLE_BASELINE.md), 24 application tables plus storage.objects, 76 application rows, both studios unpublished. Do not change fixtures between capture and execution. The runner uses the two verified synthetic photographer sessions, not a secret key. It deliberately toggles only photographer_profiles.published through owner-scoped Data API updates; the Express website save service is not used because it also writes settings, about content and featured associations. This tests the public read lifecycle, not the management save endpoint.
+
+Keep local V2 Express running on port 3001; close other app sessions and do not run concurrent tests or writes. Run once from Git Bash at repository root:
+
+```bash
+LENSFLOW_ENABLE_PUBLIC_LIFECYCLE=1 node --env-file=.env.rls-tests.local documents/test-accounts/run_public_lifecycle.mjs
+npm run lint
+git status
+```
+
+The five sequential phases are unpublished, studio-a, unpublished, studio-b, unpublished. Each runs 47 anonymous Data API tests and 42 public Express tests: 89 per phase, 445 repeated executions in total (89 distinct existing tests, not 445 new tests). Published modes also report four exposure diagnostics across the two studios. The runner verifies owner identity/role/trusted fixture markers, exact owner-scoped fixture IDs, initial and final public directory state through both APIs, and 44 owner-scoped table snapshots (22 per studio). Only photographer_profiles.updated_at is excluded from those snapshots because of the publication update trigger. Independent privileged comparison of the saved 25-table baseline is still required after the run.
+
+**Publication is real, not rollback-only.** Only synthetic data may be exposed. The runner attempts restoration in finally blocks, also after a failed child test. Signals are handled on a best-effort basis; a process kill, network outage, power loss, request timeout or expired session can prevent cleanup. Never rely on automatic restoration alone. On interruption/failure, stop other writes, inspect the two exact synthetic profiles in the V2 dashboard, and if either remains published, unpublish that specific fixture using its verified owner or the guarded recovery SQL below. Do not touch V1, reset data or rerun the seed. Confirm both flags false and independently compare the saved baseline before retrying.
+
+Guarded emergency recovery (V2 SQL editor only; intentional persistent update of publication flags, not a rollback test):
+
+```sql
+BEGIN;
+DO $restore$
+BEGIN
+  IF (SELECT count(*) FROM auth.users) <> 4 OR
+     (SELECT count(*) FROM auth.users WHERE raw_app_meta_data->'lensflow_test_fixture'='true'::jsonb) <> 4 OR
+     (SELECT count(*) FROM public.photographer_profiles) <> 2 OR
+     (SELECT count(*) FROM public.photographer_profiles WHERE
+       (photographer_id='c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc' AND user_id='406e9fef-99c7-499f-a31c-a53e05e1865c' AND slug='lensflow-test-studio-a')
+       OR (photographer_id='14d412f6-f636-4d99-890b-17c039a2fde6' AND user_id='0d062ade-8b4e-47c0-b388-cf5bed73da68' AND slug='lensflow-test-studio-b')) <> 2
+  THEN RAISE EXCEPTION 'Unexpected fixture identity; abort recovery'; END IF;
+  UPDATE public.photographer_profiles SET published=false
+  WHERE photographer_id IN ('c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc','14d412f6-f636-4d99-890b-17c039a2fde6') AND published;
+END
+$restore$;
+COMMIT;
+SELECT slug,published FROM public.photographer_profiles ORDER BY slug;
+```
+
+Normal successful terminal summary: RESTORATION VERIFIED followed by PUBLIC LIFECYCLE PASS. The runner has not been locally executed or lint-verified. Browser, CDN/cache invalidation, actual Storage assets, and management save behavior remain outside this test.
+
+Historical distinct passing baseline remains 1,858 checks (1,816 + 42); lifecycle repeats are recorded separately, and the eight prior weakness probes remain excluded.
