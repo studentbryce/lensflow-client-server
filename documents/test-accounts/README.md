@@ -132,3 +132,22 @@ Executed against LensFlow_V2 using test_public_rollback.sql (final script correc
 Results: 161 passing checks (35 exact public table ID checks, 85 private SELECT privilege denials, 20 public review RPC checks, 16 non-approved review visibility checks, five anonymous write grant checks), zero unexpected failures, plus four diagnostic probes reproducing RLS-05 and RLS-06 for both studios. Anonymous direct table reads expose published photographer user_id and approved review client_id/booking_id; restricted review RPC output does not expose those client/booking identifiers. These are open findings, not passing security checks. Phase passes: 29, 37, 29, 37, 29. First execution encountered JSON operator precedence error; corrected and rerun successfully. Independent before/after full-content fingerprints matched for all 24 application tables and storage.objects on both attempts; 76 application rows remained, zero Storage objects. Neither site was persistently published. No schema or policy changes.
 
 Cumulative historical passing checks: 1,769 (1,608 prior + 161); eight known weakness probes across four findings (RLS-02, RLS-03, RLS-05, RLS-06), excluded from pass total. Genuine anonymous Data API and public Express HTTP lifecycle testing remain pending. SQL tests do not verify browser rendering, network gateway behaviour or actual asset access. Run only the entire SQL file against the isolated V2 fixture project, preserving its final ROLLBACK.
+
+
+## EF.07.6g.7f.4 — genuine anonymous Data API tests
+
+Run from the repository root with the existing installed dependencies:
+
+```bash
+node --env-file=.env.rls-tests.local --test documents/test-accounts/test_public_access.mjs
+npm run lint
+git status
+```
+
+Only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required. No sign-in or password is used, no privileged key is permitted, and neither Express nor React needs to run. The suite requires the exact V2 URL, validates that the anonymous client has no session, and verifies the expected published studio set before and after testing. It performs SELECT and read-only RPC requests only.
+
+Expected 47 tests per run: 17 private table privilege denials (SQLSTATE 42501 and HTTP 401/403), 21 exact public table listing checks (unfiltered and scoped to each studio), three photographer lookup checks, six public review RPC checks. A network error, invalid key or unexpected response does not count as authorization denial.
+
+Default LENSFLOW_PUBLIC_MODE is unpublished (both studios hidden). For the later controlled publication lifecycle only, set LENSFLOW_PUBLIC_MODE=studio-a or studio-b in Git Bash before the same command. The mode changes assertions, never publication state. Do not publish either studio for the initial run. Published-mode expectations reflect the original persisted seed: three active services, one website settings row, one published content row, one approved review, zero portfolio items and zero featured review associations per studio. The two published-mode exposure diagnostics report RLS-05/RLS-06 separately from the 47 security tests, without printing internal identifiers. They do not assert that an exposure is desirable or must remain present. The positive portfolio/featured review and inactive/hidden/rejected item scenarios were covered in rollback-only SQL, not this persisted integration baseline.
+
+The new suite is committed but live network execution and lint verification are pending. A passing unpublished run does not establish positive public visibility; that requires the controlled publication lifecycle in EF.07.6g.7f.6. No schema, policy or fixture modifications are performed.
