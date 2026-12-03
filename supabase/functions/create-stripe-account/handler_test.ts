@@ -7,7 +7,7 @@ const values: Record<string, string> = {
   STRIPE_MODE: "test", STRIPE_SECRET_KEY: "sk_test_" + "fixture",
   EXPECTED_SUPABASE_PROJECT_REF: "dlkgkjhshybzhydfarhg",
   SUPABASE_URL: "https://dlkgkjhshybzhydfarhg.supabase.co",
-  SUPABASE_ANON_KEY: "fixture-public", SUPABASE_SERVICE_ROLE_KEY: "fixture-admin",
+  SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "sb_publishable_fixture" }), SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_fixture" }),
   EXPECTED_STRIPE_ACCOUNT_ID: "acct_fixturePlatform",
 };
 const account: Account = { stripe_account_id: "acct_fixtureMerchant", charges_enabled: false, payouts_enabled: false, details_submitted: false };
@@ -30,8 +30,8 @@ function fixture() {
   };
   const deps: Dependencies = {
     env: name => env[name],
-    authenticate: async (_url, _key, token) => { calls.push("auth"); return token === "fixture-token" ? "user-fixture" : null; },
-    store: () => { calls.push("store"); return store; },
+    authenticate: async (_url, _key, token) => { equal(_url, env.SUPABASE_URL); equal(_key, "sb_publishable_fixture"); calls.push("auth"); return token === "fixture-token" ? "user-fixture" : null; },
+    store: (url, key) => { equal(url, env.SUPABASE_URL); equal(key, "sb_secret_fixture"); calls.push("store"); return store; },
     log: code => logs.push(code),
     fetch: async (input, init) => {
       const url = String(input);
@@ -56,7 +56,7 @@ function fixture() {
 Deno.test("origin denied before auth", async () => { const f=fixture(); equal((await f.run({origin:"https://evil.test"})).status,403); equal(f.calls.length,0); });
 Deno.test("preflight does not access dependencies", async () => { const f=fixture(); equal((await f.run({method:"OPTIONS",preflight:true})).status,204); equal(f.calls.length,0); });
 Deno.test("GET rejected", async () => equal((await fixture().run({method:"GET"})).status,405));
-for (const name of ["STRIPE_SECRET_KEY","EXPECTED_STRIPE_ACCOUNT_ID","SUPABASE_SERVICE_ROLE_KEY","APP_ENV"]) {
+for (const name of ["STRIPE_SECRET_KEY","EXPECTED_STRIPE_ACCOUNT_ID","SUPABASE_SECRET_KEYS","SUPABASE_PUBLISHABLE_KEYS","APP_ENV"]) {
   Deno.test("missing "+name, async () => { const f=fixture(); delete f.env[name]; equal((await f.run()).status,500); equal(f.calls.length,0); });
 }
 Deno.test("live key rejected", async () => {const f=fixture(); f.env.STRIPE_SECRET_KEY="sk_live_"+"fixture"; equal((await f.run()).status,500); equal(f.calls.length,0);});
@@ -79,3 +79,5 @@ Deno.test("Stripe timeout",async()=>{const f=fixture();const original=f.deps.fet
 Deno.test("save failure sanitised",async()=>{const f=fixture();f.store.save=async()=>{throw new Error("private DB detail");};const r=await f.run();equal(r.status,500);equal((await r.text()).includes("private"),false);});
 Deno.test("concurrent same account recovered",async()=>{const f=fixture();f.store.save=async()=>{f.setSaved(account);throw new Error("duplicate");};equal((await f.run()).status,200);});
 Deno.test("concurrent different account rejected",async()=>{const f=fixture();f.store.save=async()=>{f.setSaved({...account,stripe_account_id:"acct_different"});throw new Error("duplicate");};equal((await f.run()).status,500);});
+
+Deno.test("swapped Supabase keys rejected before authentication",async()=>{const f=fixture();f.env.SUPABASE_PUBLISHABLE_KEYS=JSON.stringify({default:"sb_secret_fixture"});f.env.SUPABASE_SECRET_KEYS=JSON.stringify({default:"sb_publishable_fixture"});equal((await f.run()).status,500);equal(f.calls.length,0);});
