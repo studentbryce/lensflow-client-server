@@ -2,6 +2,10 @@
 
 This directory groups instructions by **developer workflow**, rather than by historical project milestones. Start with the [project README](../README.md) for architecture and local setup.
 
+## V2 development
+
+The essential V2.0 development baseline was completed on 3 December 2026. See the [V2.0 closeout](v2/V2_0_CLOSEOUT.md) for the latest verified environment, test results, sandbox payment and remaining production gates. The October recovery notes below are historical. V2.1 is the next implementation milestone; no commercial release is approved.
+
 ## Find the right guide
 
 | Goal | Guide |
