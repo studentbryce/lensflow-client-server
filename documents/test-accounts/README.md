@@ -53,4 +53,21 @@ node --env-file=.env.rls-tests.local --test documents/test-accounts/test_rls_acc
 
 Expected: 106 passed, zero failed, subject to genuine hosted verification. The suite validates the V2 URL, confirmed fixture identity via Auth getUser and app_metadata, application role and business associations before testing. Sign-out uses local scope to preserve manual browser sessions. Do not change fixture records or publish websites during execution.
 
-These tests verify read isolation only. Write authorization, client sessions, Express endpoints, public access, empty tables and real Storage objects require separate checkpoints. A passing suite is not a production security sign-off. The suite has not yet been executed with live credentials.
+These tests verify read isolation only. Write authorization, client sessions, Express endpoints, public access, empty tables and real Storage objects require separate checkpoints. A passing suite is not a production security sign-off. The photographer suite passed all 106 tests on 3 December 2026 (11,657.345 ms), with no failures, cancellations or skips. ESLint also passed, as reported by the operator.
+
+
+## Client RLS integration tests (EF.07.6g.7c)
+
+The same command and .env.rls-tests.local now execute both photographer and client suites. The original 106 photographer tests remain intact. Each client adds 51 table visibility checks (17 tables, three checks each), four specific gallery checks, one payment consistency check, and two booking busy-times RPC checks: 58 per client, 116 additional tests, 222 total.
+
+Both independent client sessions verify Auth UUID, trusted fixture marker, application role and photographer relationship. The unpublished-studio baseline expects no visible website settings/content or photographer payment settings. Clients currently see all four own invoices, including draft, under the recovered RLS policy; this expectation is not an endorsement of draft visibility for production. Only the paid published gallery is visible under the current policy. The paid invoice and manual payment are synthetic test evidence only. No actual Storage objects are tested.
+
+Run the same command:
+
+```bash
+node --env-file=.env.rls-tests.local --test documents/test-accounts/test_rls_access.mjs
+npm run lint
+git status
+```
+
+Expected total: 222 tests, zero failed, subject to hosted execution. The client extension has not yet been executed with live credentials. These are read-only authorization tests; write authorization, Express API access, public website visibility and actual Storage access remain separate checkpoints.
