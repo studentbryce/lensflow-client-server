@@ -8,6 +8,10 @@
 
 > This is a defensive engineering summary, not a penetration-test report or production security certification. The repository was public at audit time. This document deliberately omits secrets, customer records, project credentials, exploit procedures and detailed attack reproduction instructions. Restrict the live V1 demonstration and maintain sensitive remediation evidence in a private workspace. Do not treat this report as proof that V1 is safe for commercial operation.
 
+## V2.0 status update — 3 December 2026
+
+The original audit below is historical. The essential isolated V2 development baseline, recovery, authorization smoke tests and Stripe sandbox payment have now passed. See [V2.0 closeout](v2/V2_0_CLOSEOUT.md) for evidence, exceptions and updated fixture state. Proceed to V2.1; commercial release remains blocked. The original V2.0.2/V2.0.5 repository access/history scan, fresh consolidated lint/build, dependency scans and CI requirements remain outstanding rather than silently marked complete. All 11 RLS findings remain open. The roadmap order is retained; use focused tests during implementation and comprehensive verification before release.
+
 ## 1. Executive summary
 
 LensFlow V1 provides an established React/Vite photography business management application, an Express REST API, Supabase PostgreSQL/Auth/Storage and Stripe Connect/Checkout in the academic sandbox. The existing implementation should be retained rather than rewritten. Its strengths include explicit request validation, user-scoped database access, RLS, composite ownership foreign keys, a booking overlap exclusion constraint, signed media delivery, payment signature verification and substantial automated tests.
