@@ -1,0 +1,160 @@
+/**
+ * EF.07.6g.7b - read-only photographer RLS integration tests.
+ * Run from repository root with Node.js and installed dependencies:
+ * node --env-file=.env.rls-tests.local --test documents/test-accounts/test_rls_access.mjs
+ * Requires the original 68-row seed and both studios unpublished.
+ * Never use an administrative API key. Never print credentials or row contents.
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import { createClient } from '@supabase/supabase-js';
+
+const URL = 'https://dlkgkjhshybzhydfarhg.supabase.co';
+const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+const password = process.env.TEST_ACCOUNT_PASSWORD;
+assert.equal(process.env.SUPABASE_URL, URL, 'Only LensFlow_V2 is permitted');
+assert.ok(typeof key === 'string' && /^sb_publishable_[A-Za-z0-9_-]+$/.test(key) && key.trim() === key,
+  'A modern V2 publishable key is required');
+assert.ok(typeof password === 'string' && password.length >= 12, 'Test password is required');
+assert.ok(!process.env.SUPABASE_SECRET_KEY && !process.env.SUPABASE_SERVICE_ROLE_KEY,
+  'Use a separate environment without privileged keys');
+
+const studios = [
+  { label: 'A', email: 'lensflow.photographer1@example.com',
+    user: '406e9fef-99c7-499f-a31c-a53e05e1865c',
+    photographer: 'c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc',
+    client: 'e4eedc0c-5a41-4200-bce6-0098d453880b',
+    clientUser: '2cb4fcb6-92e6-4ef9-be2f-29556bf70808' },
+  { label: 'B', email: 'lensflow.photographer2@example.com',
+    user: '0d062ade-8b4e-47c0-b388-cf5bed73da68',
+    photographer: '14d412f6-f636-4d99-890b-17c039a2fde6',
+    client: 'c7d21015-fe9b-49dc-89ed-43a735bfe177',
+    clientUser: '372518b6-6e4b-4444-8ef4-7795edc00fbc' },
+];
+
+function seedId(studio, table, index) {
+  const hex = createHash('md5')
+    .update('lensflow-v2-seed-v1:' + studio.label.toLowerCase() + ':' + table + ':' + index)
+    .digest('hex');
+  return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+}
+function ids(studio, table, count) {
+  return Array.from({ length: count }, (_, i) => seedId(studio, table, i + 1));
+}
+const datasets = [
+  ['profiles','user_id', s => [s.user,s.clientUser]],
+  ['photographer_profiles','photographer_id', s => [s.photographer]],
+  ['clients','client_id', s => [s.client]],
+  ['services','service_id', s => ids(s,'services',3)],
+  ['availability_rules','availability_rule_id', s => ids(s,'availability_rules',5)],
+  ['availability_exceptions','exception_id', s => ids(s,'availability_exceptions',1)],
+  ['bookings','booking_id', s => ids(s,'bookings',4)],
+  ['invoices','invoice_id', s => ids(s,'invoices',4)],
+  ['invoice_items','invoice_item_id', s => ids(s,'invoice_items',4)],
+  ['payments','payment_id', s => ids(s,'payments',1)],
+  ['galleries','gallery_id', s => ids(s,'galleries',3)],
+  ['conversations','conversation_id', s => ids(s,'conversations',1)],
+  ['messages','message_id', s => ids(s,'messages',4)],
+  ['reviews','review_id', s => ids(s,'reviews',1)],
+  ['website_settings','website_id', s => ids(s,'website_settings',1)],
+  ['website_content','content_id', s => ids(s,'website_content',1)],
+  ['photographer_payment_settings','photographer_id', s => [s.photographer]],
+];
+
+function checkResponse(result, label) {
+  // Never treat an arbitrary transport, authentication or query error as RLS denial.
+  assert.ok(!result.error, label + ' request failed (code: ' + (result.error?.code || 'unknown') + ')');
+  assert.ok(Array.isArray(result.data), label + ' expected a row array');
+  return result.data;
+}
+function assertIds(rows, field, expected, label) {
+  const actual = rows.map(row => row[field]).sort();
+  // Keep assertion diagnostics limited to counts and labels, not row values.
+  assert.ok(JSON.stringify(actual) === JSON.stringify([...expected].sort()),
+    label + ': expected ' + expected.length + ' exact fixture IDs, got ' + actual.length);
+}
+const clients = new Map();
+before(async () => {
+  for (const studio of studios) {
+    const db = createClient(URL, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    clients.set(studio.label, db);
+    const { data, error } = await db.auth.signInWithPassword({ email: studio.email, password });
+    assert.ok(!error && data.session && data.user?.id === studio.user,
+      'Photographer ' + studio.label + ' sign-in or fixture identity failed');
+    const verified = await db.auth.getUser();
+    assert.ok(!verified.error && verified.data.user?.id === studio.user &&
+      verified.data.user.app_metadata?.lensflow_test_fixture === true,
+      'Photographer ' + studio.label + ' trusted fixture verification failed');
+    const profile = checkResponse(await db.from('profiles').select('user_id,role').eq('user_id',studio.user), 'profile preflight');
+    assert.ok(profile.length === 1 && profile[0].role === 'photographer', 'Expected photographer role');
+    const business = checkResponse(await db.from('photographer_profiles').select('photographer_id,user_id,published')
+      .eq('photographer_id',studio.photographer), 'business preflight');
+    assert.ok(business.length === 1 && business[0].user_id === studio.user && business[0].published === false,
+      'Both test studios must remain unpublished for this private-data baseline');
+    const relationship = checkResponse(await db.from('clients').select('client_id,user_id,photographer_id')
+      .eq('client_id',studio.client), 'client preflight');
+    assert.ok(relationship.length === 1 && relationship[0].user_id === studio.clientUser &&
+      relationship[0].photographer_id === studio.photographer, 'Fixture client association mismatch');
+  }
+}, { timeout: 60000 });
+
+after(async () => {
+  // Local scope: do not revoke other browser sessions used by manual testing.
+  for (const [label, db] of clients) {
+    const { error } = await db.auth.signOut({ scope: 'local' });
+    assert.ok(!error, 'Test session sign-out failed for ' + label);
+  }
+}, { timeout: 30000 });
+
+for (const studio of studios) {
+  const other = studios.find(s => s.label !== studio.label);
+  describe('Photographer ' + studio.label + ' - direct Data API', () => {
+    for (const [table, field, expected] of datasets) {
+      test(table + ': own fixture rows visible', { timeout: 20000 }, async () => {
+        const db = clients.get(studio.label);
+        const own = expected(studio);
+        const rows = checkResponse(await db.from(table).select(field).in(field,own), table);
+        assertIds(rows,field,own,table);
+      });
+      test(table + ': other studio fixture rows hidden', { timeout: 20000 }, async () => {
+        const db = clients.get(studio.label);
+        const rows = checkResponse(await db.from(table).select(field).in(field,expected(other)),table);
+        assertIds(rows,field,[],table);
+      });
+      test(table + ': unfiltered listing contains exactly own fixture IDs', { timeout: 20000 }, async () => {
+        const db = clients.get(studio.label);
+        const result = await db.from(table).select(field,{ count: 'exact' });
+        const rows = checkResponse(result,table);
+        const own = expected(studio);
+        assert.equal(result.count,own.length,table + ' total visible rows');
+        assertIds(rows,field,own,table);
+      });
+    }
+    test('busy-times RPC: own active booking visible', { timeout: 20000 }, async () => {
+      const db = clients.get(studio.label);
+      const rows = checkResponse(await db.from('bookings').select('booking_date,start_time,end_time,status')
+        .eq('booking_id',seedId(studio,'bookings',1)), 'booking fixture');
+      assert.ok(rows.length === 1 && rows[0].status === 'pending','Expected pending fixture booking');
+      const booking = rows[0];
+      const busy = checkResponse(await db.rpc('get_booking_busy_times',{
+        p_photographer_id:studio.photographer,p_date:booking.booking_date
+      }), 'own busy times');
+      assert.ok(busy.some(row => row.start_time === booking.start_time && row.end_time === booking.end_time),
+        'Expected own occupied interval');
+    });
+    test('busy-times RPC: unrelated studio denied', { timeout: 20000 }, async () => {
+      const db = clients.get(studio.label);
+      // The seed uses matching booking dates in both studios.
+      const rows = checkResponse(await db.from('bookings').select('booking_date')
+        .eq('booking_id',seedId(studio,'bookings',1)), 'booking fixture');
+      assert.equal(rows.length,1,'Expected booking date');
+      const result = await db.rpc('get_booking_busy_times',{
+        p_photographer_id:other.photographer,p_date:rows[0].booking_date
+      });
+      assert.equal(result.error?.code,'42501','Expected explicit authorization denial, not a network or query failure');
+    });
+  });
+}
