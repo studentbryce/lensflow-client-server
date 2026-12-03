@@ -113,6 +113,13 @@ npm run lint
 git status
 ```
 
-Expected 60 tests: four invalid-authentication requests, 18 prohibited operations per photographer, ten per client. Exact HTTP status and application error codes are asserted. The previous 214 read-only Express tests are unchanged. Live execution is pending.
+Expected 60 tests: four invalid-authentication requests, 18 prohibited operations per photographer, ten per client. Exact HTTP status and application error codes are asserted. The previous 214 read-only Express tests are unchanged. All 60 tests passed on 3 December 2026 (44,425.2062 ms), across five suites, with zero failures, cancellations, skips or todos, as reported by the operator. No fresh lint result was supplied for this run.
 
 **Important:** HTTP requests are not part of the SQL rollback transaction. If a request unexpectedly succeeds, is interrupted, or any integrity check fails, stop the Express server and all application writes; do not rerun the suite or seed script. Inspect the affected synthetic rows and dependencies with a read-only V2 SQL query, compare with the seed and prior baseline, then review any targeted restoration separately. Do not perform an automatic reset or overwrite. The authenticated snapshots cover visible fixture rows in the 18 listed tables, not every possible database side effect or hidden row; an independent privileged read-only before/after verification is recommended. Do not use this suite on production or real customer data. The suite performs PATCH attempts only (plus read requests and session creation/cleanup); no media deletion, signup or Stripe operations.
+
+
+### EF.07.6g.7e.7 closeout
+
+See [RLS_SECURITY_AUDIT.md](RLS_SECURITY_AUDIT.md) for the consolidated evidence, 11 outstanding RLS findings, priorities and proposed remediation milestones. Independent post-HTTP inspection confirmed the expected counts across 18 tables (76 application rows), original booking/invoice states and both studios unpublished. Earlier privileged fingerprints were not retained for comparison across the HTTP run; the passing HTTP suite verified its own before/after visible-fixture fingerprints. The earlier rollback SQL run independently verified unchanged privileged fingerprints across 18 tables.
+
+Cumulative baseline: 1,608 passing checks from the separate historical automated/integration runs, plus four known weakness probes (not passes). EF.07.6g.7e is complete as a verification milestone; RLS-02 and RLS-03 remain confirmed production blockers. Next: EF.07.6g.7f anonymous/public website testing; route and grant inspection completed, publication probes and genuine anonymous integration suites pending.
