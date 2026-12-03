@@ -9,11 +9,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 
-const URL='https://dlkgkjhshybzhydfarhg.supabase.co';
+const SUPABASE_URL='https://dlkgkjhshybzhydfarhg.supabase.co';
 const API='http://127.0.0.1:3001/api';
 const key=process.env.SUPABASE_PUBLISHABLE_KEY;
 const password=process.env.TEST_ACCOUNT_PASSWORD;
-assert.equal(process.env.SUPABASE_URL,URL,'Only LensFlow_V2 permitted');
+assert.equal(process.env.SUPABASE_URL,SUPABASE_URL,'Only LensFlow_V2 permitted');
 assert.ok(typeof key==='string'&&/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)&&key.trim()===key,'Modern publishable key required');
 assert.ok(typeof password==='string'&&password.length>=12,'Synthetic account password required');
 assert.ok(!process.env.SUPABASE_SECRET_KEY&&!process.env.SUPABASE_SERVICE_ROLE_KEY,'Privileged keys forbidden');
@@ -23,7 +23,7 @@ const studios=[
   {label:'b',index:2,photographer:'14d412f6-f636-4d99-890b-17c039a2fde6',user:'0d062ade-8b4e-47c0-b388-cf5bed73da68',client:'c7d21015-fe9b-49dc-89ed-43a735bfe177',clientUser:'372518b6-6e4b-4444-8ef4-7795edc00fbc'},
 ];
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
-const anon=createClient(URL,key,options);
+const anon=createClient(SUPABASE_URL,key,options);
 const sessions=new Map();
 const attempted=new Set();
 let baseline;
@@ -126,7 +126,7 @@ function run(mode) {
   }
 }
 async function authenticate(s) {
-  const db=createClient(URL,key,options);
+  const db=createClient(SUPABASE_URL,key,options);
   const email='lensflow.photographer'+s.index+'@example.com';
   const result=await db.auth.signInWithPassword({email,password});
   if(!result.error&&result.data.session)sessions.set(s.label,{db,token:result.data.session.access_token});
