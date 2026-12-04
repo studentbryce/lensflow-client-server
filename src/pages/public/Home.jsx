@@ -1,45 +1,16 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/authStore";
 import "./Home.css";
 import brandLogo from "../../assets/images/Lensflow_brand_logo-transparent.png";
-import LoadingScreen from "../../components/LoadingScreen";
+import AccountReadiness from "../../components/AccountReadiness";
 
 export default function Home() {
   const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
-
-  /*
-   * If a user is already authenticated, send them
-   * directly to the appropriate dashboard.
-   */
-  useEffect(() => {
-    if (!user || !profile?.role) {
-      return;
-    }
-
-    if (profile.role === "photographer") {
-      navigate("/photographer", { replace: true });
-    }
-
-    if (profile.role === "client") {
-      navigate("/client", { replace: true });
-    }
-  }, [user, profile, navigate]);
-
-  const handleLogout = async () => {
-    await signOut();
-    navigate("/");
-  };
-
-  /*
-   * While authentication/profile information is being
-   * resolved, avoid displaying the public landing page
-   * momentarily to an already authenticated user.
-   */
-  if (user) {
-    return <LoadingScreen onSignOut={handleLogout} />;
+  const { status, user, profile } = useAuth();
+  if (status === 'ready' && user && profile?.user_id === user.id) {
+    return <Navigate to={profile.role === 'photographer' ? '/photographer' : '/client'} replace />;
   }
+  if (status !== 'signed_out') return <AccountReadiness />;
 
   return (
     <main className="home-page">
