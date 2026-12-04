@@ -55,9 +55,9 @@ test('client signup refuses unpublished photographer', async () => {
 });
 test('client signup refuses malformed photographer id', async () => {
   const db = mockDb(); await assert.rejects(completeAccount(db, user('client', { photographer_id: 'invalid' })), e => e.status === 422);
-  assert.equal(db.calls.length, 0);
+  assert.equal(calls(db, 'insert', 'profiles').length, 0);
 });
-test('client signup never reassigns existing client affiliation', async () => {
+test('established client never reassigns existing affiliation', async () => {
   const db = mockDb({ profiles: { data: { user_id: UID, role: 'client' }, error: null },
     clients: { data: { client_id: 'existing', photographer_id: PID }, error: null } });
   await completeAccount(db, user());
@@ -86,7 +86,7 @@ test('missing or too long names are rejected before writes', async () => {
   for (const first_name of ['', 'a'.repeat(101)]) {
     const db = mockDb();
     await assert.rejects(completeAccount(db, user('client', { first_name })), e => e.status === 422);
-    assert.equal(db.calls.length, 0);
+    assert.equal(calls(db, 'insert', 'profiles').length, 0);
   }
 });
 test('missing business name is rejected', async () => {
@@ -118,4 +118,32 @@ test('other profile insert errors are not silently ignored', async () => {
 test('client account creation derives user_id from verified user, not request body', async () => {
   const db = mockDb(); await completeAccount(db, user());
   assert.equal(calls(db, 'insert', 'clients')[0][2].user_id, UID);
+});
+
+test('established client login works after photographer unpublishes', async () => {
+  const profile = { user_id: UID, role: 'client' };
+  const db = mockDb({ profiles: { data: profile, error: null },
+    clients: { data: { client_id: 'existing', photographer_id: PID }, error: null },
+    photographer_profiles: { data: null, error: null } });
+  assert.deepEqual(await completeAccount(db, user()), profile);
+  assert.equal(calls(db, 'from', 'photographer_profiles').length, 0);
+  assert.equal(calls(db, 'insert', 'clients').length, 0);
+});
+test('established client ignores edited or malformed signup metadata', async () => {
+  const profile = { user_id: UID, role: 'client' };
+  const db = mockDb({ profiles: { data: profile, error: null },
+    clients: { data: { client_id: 'existing', photographer_id: PID }, error: null } });
+  assert.deepEqual(await completeAccount(db, user('photographer', { first_name: '', photographer_id: 'invalid' })), profile);
+  assert.equal(calls(db, 'insert', 'photographer_profiles').length, 0);
+});
+test('incomplete established client cannot reconstruct affiliation from mutable metadata', async () => {
+  const db = mockDb({ profiles: { data: { user_id: UID, role: 'client' }, error: null } });
+  await assert.rejects(completeAccount(db, user()), e => e.status === 409 && e.code === 'ACCOUNT_SETUP_REQUIRED');
+  assert.equal(calls(db, 'insert', 'clients').length, 0);
+});
+test('incomplete photographer cannot reconstruct business from mutable metadata', async () => {
+  const db = mockDb({ profiles: { data: { user_id: UID, role: 'photographer' }, error: null },
+    photographer_profiles: { data: null, error: null } });
+  await assert.rejects(completeAccount(db, user('photographer')), e => e.status === 409 && e.code === 'ACCOUNT_SETUP_REQUIRED');
+  assert.equal(calls(db, 'insert', 'photographer_profiles').length, 0);
 });
