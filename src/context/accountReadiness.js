@@ -39,7 +39,7 @@ export function createReadinessCoordinator({publish,provision,schedule=(fn)=>set
    const same=sameUser&&(state.session.access_token===session.access_token||
      (oldId!==null&&oldId===newId));
    if(event==='PASSWORD_RECOVERY')recoveryStore?.remember(session);
-   if(event==='PASSWORD_RECOVERY'||(sameUser&&state.status==='recovery')||recoveryStore?.matches(session)){
+   if(event==='PASSWORD_RECOVERY'||(same&&state.status==='recovery')||recoveryStore?.matches(session)){
     invalidate();emit({session,profile:null,status:'recovery',error:null});return;
    }
    if(same&&['ready','provisioning','setup_required','verification_required','unavailable','session_invalid'].includes(state.status)){
