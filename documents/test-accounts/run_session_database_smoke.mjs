@@ -45,7 +45,7 @@ async function api(token,path,method='GET',body){
  if(token)headers.Authorization='Bearer '+token;
  if(body!==undefined)headers['Content-Type']='application/json';
  const r=await fetch(URL+'/rest/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
- const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{}
+ const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{/* Non-JSON responses retain the null fallback. */}
  return {status:r.status,data};
 }
 function rows(r,n){assert.ok(r.status>=200&&r.status<300);assert.ok(Array.isArray(r.data));assert.equal(r.data.length,n);}
@@ -136,7 +136,7 @@ finally{
    assert.equal(left.length,0);
   }catch{failed=true;console.error('CLEANUP REQUIRED: availability exception '+id);}
  }
- for(const c of clients){try{const r=await c.auth.signOut({scope:'local'});if(r.error&&r.error.code!=='session_not_found'&&r.error.name!=='AuthSessionMissingError')throw new Error();}catch{failed=true;console.error('CLEANUP: local session sign-out failed');}}
+ for(const c of clients){try{const r=await c.auth.signOut({scope:'local'});if(r.error&&r.error.code!=='session_not_found'&&r.error.name!=='AuthSessionMissingError'){failed=true;console.error('CLEANUP: local session sign-out failed');}}catch{failed=true;console.error('CLEANUP: local session sign-out failed');}}
  try{await inventory();console.log('CLEANED: fixture inventory preserved; tracked probes checked.');}catch{failed=true;console.error('CLEANUP: fixture inventory verification failed');}
 }
 console.log('Checks passed: '+passed);
