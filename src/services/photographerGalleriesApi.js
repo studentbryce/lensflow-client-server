@@ -10,19 +10,20 @@ export const apiDeletePhotographerGalleryMedia=(id,mediaId)=>apiFetch(`${base}/$
 export const apiDeletePhotographerGallery=id=>apiFetch(`${base}/${encodeURIComponent(id)}`,{method:'DELETE'}).then(r=>r.data);
 
 export async function apiUploadR2GalleryPhoto(id,file){
-  const path=`${base}/${encodeURIComponent(id)}/r2-uploads`;
+  const endpoint=file.type.startsWith('video/')?'r2-video-uploads':'r2-uploads';
+  const path=`${base}/${encodeURIComponent(id)}/${endpoint}`;
   const operationKey=crypto.randomUUID();
   const reservation=(await apiFetch(path,{method:'POST',body:JSON.stringify({operationKey,size:file.size,type:file.type})})).data;
   const reservationPath=`${path}/${encodeURIComponent(reservation.reservationId)}`;
-  if(!reservation.upload||reservation.upload.method!=='PUT')throw new Error('Photo reservation is unavailable.');
+  if(!reservation.upload||reservation.upload.method!=='PUT')throw new Error('Media reservation is unavailable.');
   try{
     const response=await fetch(reservation.upload.url,{method:'PUT',headers:reservation.upload.headers,body:file,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
-    if(!response.ok)throw new Error('Cloudflare could not accept the photo upload.');
+    if(!response.ok)throw new Error('Cloudflare could not accept the media upload.');
   }catch{
     // Do not expose the signed URL or release capacity here. The cancellation
     // request preserves staging liability until trusted cleanup.
     try{await apiFetch(reservationPath+'/cancel',{method:'POST',body:'{}'});}catch{/* recovery retains allocation */}
-    throw new Error('Photo upload failed. Please try again after storage reconciliation.');
+    throw new Error('Media upload failed. Please try again after storage reconciliation.');
   }
   // Do not cancel on an ambiguous finalization response; the commit may have succeeded.
   return (await apiFetch(reservationPath+'/finalize',{method:'POST',body:JSON.stringify({fileName:file.name})})).data;
