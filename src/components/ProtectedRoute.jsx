@@ -1,25 +1,11 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../context/authStore";
-import LoadingScreen from "./LoadingScreen";
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/authStore';
+import AccountReadiness from './AccountReadiness';
 
 export default function ProtectedRoute() {
-  const { user, loading } = useAuth();
-
+  const { user, profile, status } = useAuth();
   const location = useLocation();
-
-  if (loading) {
-    return <LoadingScreen />;
-  }
-
-  if (!user) {
-    return (
-      <Navigate
-        to="/login"
-        state={{ from: location }}
-        replace
-      />
-    );
-  }
-
-  return <Outlet />;
+  if(status==='signed_out')return <Navigate to="/login" state={{from:location}} replace />;
+  if(status!=='ready'||!user||profile?.user_id!==user.id)return <AccountReadiness />;
+  return <Outlet key={user.id} />;
 }
