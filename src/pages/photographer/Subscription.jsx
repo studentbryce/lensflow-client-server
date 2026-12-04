@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../context/authStore';
+import { getSubscription, getSubscriptionUsage, redeemSubscriptionInvitation } from '../../services/subscriptionApi';
+import { clearPendingInvitation, readPendingInvitation, normalizeInvitation, formatResourceValue, resourceLabels } from '../../lib/subscriptionPresentation.js';
+import './Subscription.css';
+
+const plans=[
+ ['Free',0,1,5,3,3,10,10],['Starter',19,50,50,15,25,100,50],
+ ['Professional',39,250,250,50,100,500,250],['Studio',79,1000,1000,100,500,2000,1000],
+];
+const statusLabels={available:'Available',approaching_limit:'Approaching limit',at_limit:'At limit',over_limit:'Over limit',unknown:'Not measured'};
+const sourceLabels={free:'Free account',complimentary:'Complimentary access',grandfathered:'Grandfathered access',uat:'UAT access',synthetic:'Development access',paid:'Paid subscription'};
+const titleCase=value=>value?value[0].toUpperCase()+value.slice(1):'Unknown';
+const date=value=>value?new Date(value).toLocaleString('en-NZ',{dateStyle:'medium',timeStyle:'short'}):'No scheduled expiry';
+
+export default function Subscription() {
+  const {user,session}=useAuth();
+  const token=session?.access_token;
+  const [code,setCode]=useState(()=>readPendingInvitation(window.sessionStorage,user?.email));
+  const [snapshot,setSnapshot]=useState(null);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [retry,setRetry]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  const ready=snapshot?.retry===retry;
+  useEffect(()=>{
+    const controller=new AbortController();
+    const options={accessToken:token,signal:controller.signal};
+    Promise.all([getSubscription(options),getSubscriptionUsage(options)]).then(([plan,usage])=>{
+      if(controller.signal.aborted)return;
+      if(!plan?.data||!usage?.data)throw new Error('Missing subscription details.');
+      if(plan.data.plan_code!==usage.data.plan_code||plan.data.assignment_source!==usage.data.assignment_source)throw new Error('Your plan changed. Refresh to load the latest usage.');
+      setSnapshot({retry,plan:plan.data,usage:usage.data});
+    }).catch(err=>{if(!controller.signal.aborted)setSnapshot({retry,error:err.message||'Unable to load subscription.'});});
+    return ()=>controller.abort();
+  },[retry,token]);
+  async function redeem(event) {
+    event.preventDefault();
+    if(lock.current)return;
+    setError('');setNotice('');
+    try {
+      const value=normalizeInvitation(code);
+      if(!value)throw new Error('Enter an invitation code.');
+      lock.current=true;setBusy(true);
+      const result=await redeemSubscriptionInvitation(value,{accessToken:token});
+      if(!['redeemed','already_redeemed'].includes(result?.data?.outcome))throw new Error('Unable to confirm redemption.');
+      clearPendingInvitation(window.sessionStorage);setCode('');
+      setNotice(result.data.outcome==='redeemed'?'Invitation redeemed. Your plan has been updated.':'This invitation has already been redeemed. Current plan details are shown below.');
+      setRetry(n=>n+1);
+    } catch(err){setError(err.message||'Unable to redeem invitation.');}
+    finally{lock.current=false;setBusy(false);}
+  }
+  const plan=ready?snapshot.plan:null;
+  const usage=ready?snapshot.usage:null;
+  return <div className="subscription-page" aria-busy={!ready}>
+    <header className="subscription-heading"><div><p className="page-eyebrow">LensFlow · Settings</p><h1>Subscription</h1><p>Manage your plan, resource allowance and invitation access.</p></div><button className="secondary-button" type="button" onClick={()=>setRetry(n=>n+1)} disabled={!ready||busy}>Refresh usage</button></header>
+    {!ready&&<section className="subscription-card" role="status" aria-label="Loading subscription">{Array.from({length:5},(_,i)=><div className="subscription-skeleton" key={i}/>)}</section>}
+    {ready&&snapshot.error&&<section className="subscription-card" role="alert"><h2>Unable to load subscription</h2><p>{snapshot.error}</p><button type="button" className="secondary-button" onClick={()=>setRetry(n=>n+1)}>Try again</button></section>}
+    {plan&&usage&&<>
+      <section className="subscription-card subscription-current">
+        <div><p className="page-eyebrow">Current plan</p><h2>{titleCase(plan.plan_code)}</h2><p>{sourceLabels[plan.assignment_source]??'Subscription access'}</p></div>
+        <div><strong>{plan.billing_required?'Billing required':'No subscription payment required'}</strong><p>{date(plan.expires_at)}</p></div>
+        {plan.resolution_reason!=='assigned'&&<p role="status">Your effective plan is Free because the prior assignment is unavailable ({plan.resolution_reason.replaceAll('_',' ')}). Existing records are retained.</p>}
+      </section>
+      <section className="subscription-card"><h2>Resource usage</h2><div className="subscription-grid">
+        {Object.entries(resourceLabels).map(([key,label])=>{
+          const metric=usage.resources?.[key];if(!metric)return null;
+          const unknown=metric.used==null;
+          const pct=metric.utilisation_percent;
+          return <article className="subscription-metric" key={key}><div className="subscription-line"><h3>{label}</h3><span className={'subscription-status '+metric.status}>{statusLabels[metric.status]??'Unknown'}</span></div>
+            <p><strong>{formatResourceValue(key,metric.used)}</strong> / {formatResourceValue(key,metric.limit)}</p>
+            {!unknown&&pct!=null&&<progress aria-label={label+' usage'} max={100} value={Math.min(100,Math.max(0,pct))} className={metric.status}/>}
+            <p>{unknown?'Storage inventory is pending; remaining capacity is unknown.':formatResourceValue(key,metric.remaining)+' remaining'}</p>
+            {key==='monthly_bookings'&&metric.resets_at&&<small>Resets {date(metric.resets_at)} (local time)</small>}
+          </article>;
+        })}
+      </div></section>
+      <section className="subscription-card"><h2>Plan entitlements</h2><p>These are your subscription permissions. Some features are planned for later releases and are not yet available.</p><div className="subscription-grid">
+        {Object.entries(plan.features??{}).map(([key,allowed])=><div className="subscription-line" key={key}><span>{titleCase(key.replaceAll('_',' '))}</span><strong>{allowed?'Included':'Not included'}</strong></div>)}
+      </div></section>
+    </>}
+    {notice&&<p role="status" className="subscription-notice">{notice}</p>}
+    {plan?.plan_code==='free'&&<section className="subscription-card"><h2>Redeem an invitation</h2><p>Have a complimentary or testing invitation? Apply it here. No payment card is required.</p>
+      <form className="subscription-form" onSubmit={redeem}><label htmlFor="subscription-code">Invitation code</label><input id="subscription-code" type="password" autoComplete="off" spellCheck={false} maxLength={64} value={code} onChange={e=>setCode(e.target.value)} required disabled={busy}/>
+        {error&&<p role="alert" className="subscription-error">{error}</p>}
+        <div className="subscription-actions"><button type="submit" className="primary-button" disabled={busy}>{busy?'Redeeming…':'Redeem invitation'}</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{clearPendingInvitation(window.sessionStorage);setCode('');setError('');}}>Clear code</button></div>
+      </form></section>}
+    <section className="subscription-card"><h2>Compare plans</h2><p>Illustrative development plans and indicative NZD monthly prices. Paid checkout is not available yet; actual entitlements are shown above.</p>
+      <div className="subscription-table-wrap"><table><thead><tr><th>Allowance</th>{plans.map(p=><th key={p[0]}>{p[0]}</th>)}</tr></thead><tbody>
+        {['Indicative monthly price (NZD)','Storage (GB)','Clients','Active services','Galleries','Monthly bookings','Portfolio items'].map((label,i)=><tr key={label}><th scope="row">{label}</th>{plans.map(p=><td key={p[0]}>{i===0?'$'+p[i+1]:p[i+1].toLocaleString('en-NZ')}</td>)}</tr>)}
+      </tbody></table></div>
+    </section>
+  </div>;
+}
