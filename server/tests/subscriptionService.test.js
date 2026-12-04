@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { getEntitlements, getUsage, redeemInvitation, createInvitation, changeAssignment, listAdmin, subscriptionQuotaError, SubscriptionError } from '../src/services/subscriptionService.js';
+const id='11111111-1111-4111-8111-111111111111';
+const mock=(data,error=null)=>({calls:[],async rpc(name,args){this.calls.push({name,args});return {data,error};}});
+test('read operations use session-bound RPCs',async()=>{const db=mock({plan_code:'free'});await getEntitlements(db);await getUsage(db);assert.deepEqual(db.calls.map(x=>x.name),['my_subscription_entitlements','my_subscription_usage']);});
+test('redemption sends digest only',async()=>{const db=mock('redeemed');const code='a'.repeat(64);assert.deepEqual(await redeemInvitation(db,{code}),{outcome:'redeemed'});assert.equal(db.calls[0].args.p_code_digest,'\\x'+createHash('sha256').update(code).digest('hex'));});
+test('redemption rejects unexpected identity fields',async()=>{const db=mock('redeemed');await assert.rejects(redeemInvitation(db,{code:'a'.repeat(64),photographer_id:id}),{code:'INVALID_REQUEST'});assert.equal(db.calls.length,0);});
+test('invalid redemption maps to 422',async()=>{await assert.rejects(redeemInvitation(mock('invalid_invitation'),{code:'a'.repeat(64)}),{status:422,code:'INVALID_INVITATION'});});
+test('administrator MFA error is mapped safely',async()=>{await assert.rejects(changeAssignment(mock(null,{message:'ADMIN_MFA_REQUIRED',code:'42501'}),id,{operation_key:id,reason:'UAT',plan_code:'studio',assignment_source:'uat'}),{status:403,code:'ADMIN_MFA_REQUIRED'});});
+test('invitation creation returns random secret once and submits digest',async()=>{const db=mock({invite_id:id});const result=await createInvitation(db,{operation_key:id,reason:'Test',label:'UAT',plan_code:'professional',assignment_source:'uat',redeem_before:'2027-01-01T00:00:00Z'});assert.match(result.code,/^[0-9a-f]{64}$/);assert.equal(db.calls[0].args.p_args.code_digest_hex,createHash('sha256').update(result.code).digest('hex'));assert.ok(!JSON.stringify(db.calls).includes(result.code));});
+test('reject invalid list bounds',()=>{assert.throws(()=>listAdmin(mock([]),'photographers',{limit:'101'}),SubscriptionError);});
+test('quota error exposes only known resource',()=>{assert.deepEqual(subscriptionQuotaError({cause:{code:'P0001',message:'SUBSCRIPTION_QUOTA_EXCEEDED',details:'active_services'}}),{code:'SUBSCRIPTION_QUOTA_EXCEEDED',message:'The subscription resource limit has been reached.',resource:'active_services'});assert.equal(subscriptionQuotaError({cause:{code:'OTHER'}}),null);});
