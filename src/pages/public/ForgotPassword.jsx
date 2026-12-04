@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/authStore";
 import "./ForgotPassword.css";
+import { normalizeRegistrationEmail } from "../../lib/registration.js";
 import brandLogo from "../../assets/images/Lensflow_brand_logo-transparent.png";
 
 export default function ForgotPassword() {
@@ -13,15 +14,21 @@ export default function ForgotPassword() {
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const busy = useRef(false);
+  const lastRequest = useRef(0);
   async function handleSubmit(event) {
     event.preventDefault();
 
-    const cleanEmail = email.trim();
-
-    if (!cleanEmail) {
-      setError("Please enter your email address.");
+    if (busy.current) return;
+    if (Date.now() - lastRequest.current < 60000) {
+      setError("Please wait a minute before requesting another link.");
       return;
     }
+    let cleanEmail;
+    try { cleanEmail = normalizeRegistrationEmail(email); }
+    catch { setError("Please enter a valid email address."); return; }
+    busy.current = true;
+    lastRequest.current = Date.now();
 
     setError("");
     setSuccess("");
@@ -39,13 +46,13 @@ export default function ForgotPassword() {
       setSuccess(
         "If an account exists for this email address, a password reset link has been sent. Please check your inbox and spam folder."
       );
-    } catch (err) {
-      console.error("Password reset request failed:", err);
+    } catch {
 
       setError(
         "We could not process the password reset request right now. Please wait a moment and try again."
       );
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   }
