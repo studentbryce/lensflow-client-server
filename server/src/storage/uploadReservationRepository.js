@@ -23,6 +23,11 @@ export function createUploadReservationRepository(query){
     commit:({photographerId,reservationId,size,type,etag})=>one(
       'select * from subscriptions.commit_gallery_upload($1::uuid,$2::uuid,$3::bigint,$4::text,$5::text)',
       [photographerId,reservationId,size,type,etag]),
+    claimPhoto:({photographerId,reservationId,previewBytes})=>one(
+      'select * from subscriptions.claim_gallery_photo($1::uuid,$2::uuid,$3::bigint)',[photographerId,reservationId,previewBytes]),
+    commitPhoto:({photographerId,reservationId,fileName,size,type,etag,previewBytes,previewEtag})=>one(
+      'select * from subscriptions.commit_gallery_photo($1::uuid,$2::uuid,$3::text,$4::bigint,$5::text,$6::text,$7::bigint,$8::text)',
+      [photographerId,reservationId,fileName,size,type,etag,previewBytes,previewEtag]),
     cancel:({photographerId,reservationId})=>one(
       'select * from subscriptions.cancel_gallery_upload($1::uuid,$2::uuid)',[photographerId,reservationId])
   });
