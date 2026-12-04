@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BiCreditCard, BiCheck, BiMinus, BiRefresh } from 'react-icons/bi';
 import { useAuth } from '../../context/authStore';
 import { getSubscription, getSubscriptionUsage, redeemSubscriptionInvitation } from '../../services/subscriptionApi';
 import { clearPendingInvitation, readPendingInvitation, normalizeInvitation, formatResourceValue, resourceLabels } from '../../lib/subscriptionPresentation.js';
@@ -54,13 +55,13 @@ export default function Subscription() {
   const plan=ready?snapshot.plan:null;
   const usage=ready?snapshot.usage:null;
   return <div className="subscription-page" aria-busy={!ready}>
-    <header className="subscription-heading"><div><p className="page-eyebrow">LensFlow · Settings</p><h1>Subscription</h1><p>Manage your plan, resource allowance and invitation access.</p></div><button className="secondary-button" type="button" onClick={()=>setRetry(n=>n+1)} disabled={!ready||busy}>Refresh usage</button></header>
+    <header className="subscription-heading"><div><p className="page-eyebrow">LensFlow · Settings</p><h1>Subscription</h1><p className="page-description">Manage your plan, resource allowance and invitation access.</p></div><button className="secondary-button" type="button" onClick={()=>setRetry(n=>n+1)} disabled={!ready||busy}><BiRefresh aria-hidden="true" /> Refresh usage</button></header>
     {!ready&&<section className="subscription-card" role="status" aria-label="Loading subscription">{Array.from({length:5},(_,i)=><div className="subscription-skeleton" key={i}/>)}</section>}
     {ready&&snapshot.error&&<section className="subscription-card" role="alert"><h2>Unable to load subscription</h2><p>{snapshot.error}</p><button type="button" className="secondary-button" onClick={()=>setRetry(n=>n+1)}>Try again</button></section>}
     {plan&&usage&&<>
       <section className="subscription-card subscription-current">
-        <div><p className="page-eyebrow">Current plan</p><h2>{titleCase(plan.plan_code)}</h2><p>{sourceLabels[plan.assignment_source]??'Subscription access'}</p></div>
-        <div><strong>{plan.billing_required?'Billing required':'No subscription payment required'}</strong><p>{date(plan.expires_at)}</p></div>
+        <div className="subscription-plan-identity"><span className="subscription-heading-icon"><BiCreditCard aria-hidden="true" /></span><div><p className="page-eyebrow">Current plan</p><h2>{titleCase(plan.plan_code)}</h2><p>{sourceLabels[plan.assignment_source]??'Subscription access'}</p></div></div>
+        <div className="subscription-billing"><strong>{plan.billing_required?'Billing required':'No subscription payment required'}</strong><p>{date(plan.expires_at)}</p></div>
         {plan.resolution_reason!=='assigned'&&<p role="status">Your effective plan is Free because the prior assignment is unavailable ({plan.resolution_reason.replaceAll('_',' ')}). Existing records are retained.</p>}
       </section>
       <section className="subscription-card"><h2>Resource usage</h2><div className="subscription-grid">
@@ -69,15 +70,15 @@ export default function Subscription() {
           const unknown=metric.used==null;
           const pct=metric.utilisation_percent;
           return <article className="subscription-metric" key={key}><div className="subscription-line"><h3>{label}</h3><span className={'subscription-status '+metric.status}>{statusLabels[metric.status]??'Unknown'}</span></div>
-            <p><strong>{formatResourceValue(key,metric.used)}</strong> / {formatResourceValue(key,metric.limit)}</p>
+            <p className="subscription-amount"><strong>{formatResourceValue(key,metric.used)}</strong> / {formatResourceValue(key,metric.limit)}</p>
             {!unknown&&pct!=null&&<progress aria-label={label+' usage'} max={100} value={Math.min(100,Math.max(0,pct))} className={metric.status}/>}
             <p>{unknown?'Storage inventory is pending; remaining capacity is unknown.':formatResourceValue(key,metric.remaining)+' remaining'}</p>
             {key==='monthly_bookings'&&metric.resets_at&&<small>Resets {date(metric.resets_at)} (local time)</small>}
           </article>;
         })}
       </div></section>
-      <section className="subscription-card"><h2>Plan entitlements</h2><p>These are your subscription permissions. Some features are planned for later releases and are not yet available.</p><div className="subscription-grid">
-        {Object.entries(plan.features??{}).map(([key,allowed])=><div className="subscription-line" key={key}><span>{titleCase(key.replaceAll('_',' '))}</span><strong>{allowed?'Included':'Not included'}</strong></div>)}
+      <section className="subscription-card"><h2>Plan entitlements</h2><p>These are your subscription permissions. Some features are planned for later releases and are not yet available.</p><div className="subscription-grid subscription-features">
+        {Object.entries(plan.features??{}).map(([key,allowed])=><div className="subscription-line" key={key}><span>{titleCase(key.replaceAll('_',' '))}</span><strong className={'subscription-feature-status '+(allowed?'included':'excluded')}>{allowed?<BiCheck aria-hidden="true" />:<BiMinus aria-hidden="true" />}{allowed?'Included':'Not included'}</strong></div>)}
       </div></section>
     </>}
     {notice&&<p role="status" className="subscription-notice">{notice}</p>}
@@ -87,8 +88,8 @@ export default function Subscription() {
         <div className="subscription-actions"><button type="submit" className="primary-button" disabled={busy}>{busy?'Redeeming…':'Redeem invitation'}</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{try{clearPendingInvitation(window.sessionStorage);}catch{/* storage unavailable */}setCode('');setError('');}}>Clear code</button></div>
       </form></section>}
     <section className="subscription-card"><h2>Compare plans</h2><p>Illustrative development plans and indicative NZD monthly prices. Paid checkout is not available yet; actual entitlements are shown above.</p>
-      <div className="subscription-table-wrap"><table><thead><tr><th>Allowance</th>{plans.map(p=><th key={p[0]}>{p[0]}</th>)}</tr></thead><tbody>
-        {['Indicative monthly price (NZD)','Storage (GB)','Clients','Active services','Galleries','Monthly bookings','Portfolio items'].map((label,i)=><tr key={label}><th scope="row">{label}</th>{plans.map(p=><td key={p[0]}>{i===0?'$'+p[i+1]:p[i+1].toLocaleString('en-NZ')}</td>)}</tr>)}
+      <div className="subscription-table-wrap"><table><thead><tr><th>Allowance</th>{plans.map(p=><th key={p[0]} className={plan?.plan_code===p[0].toLowerCase()?'is-current':undefined}>{p[0]}{plan?.plan_code===p[0].toLowerCase()&&<small>Current plan</small>}</th>)}</tr></thead><tbody>
+        {['Indicative monthly price (NZD)','Storage (GB)','Clients','Active services','Galleries','Monthly bookings','Portfolio items'].map((label,i)=><tr key={label}><th scope="row">{label}</th>{plans.map(p=><td key={p[0]} className={plan?.plan_code===p[0].toLowerCase()?'is-current':undefined}>{i===0?'$'+p[i+1]:p[i+1].toLocaleString('en-NZ')}</td>)}</tr>)}
       </tbody></table></div>
     </section>
   </div>;
