@@ -40,6 +40,7 @@ import PhotographerNewPortfolioItem from "./pages/photographer/NewPortfolioItem"
 import PhotographerWebsiteBuilder from "./pages/photographer/WebsiteBuilder";
 import PhotographerMessages from "./pages/photographer/Messages";
 import PhotographerSettings from "./pages/photographer/Settings";
+import PhotographerSubscription from "./pages/photographer/Subscription";
 import PhotographerReviews from "./pages/photographer/Reviews";
 
 
@@ -221,6 +222,8 @@ export default function App() {
                 path="settings"
                 element={<PhotographerSettings />}
               />
+
+              <Route path="subscription" element={<PhotographerSubscription />} />
 
               <Route
                 path="reviews"
