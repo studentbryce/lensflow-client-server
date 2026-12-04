@@ -35,11 +35,28 @@ export async function getAccountProfile(db, user) {
 // Function to complete the account onboarding process
 export async function completeAccount(db, user) {
   if (!user?.id || !user.email) throw new OnboardingError(401, 'UNAUTHORIZED', 'Please sign in.');
+  // Established accounts are authoritative. Do not revalidate mutable signup
+  // metadata or current public signup eligibility during ordinary login.
+  const existing = await getAccountProfile(db, user);
+  if (existing) {
+    if (existing.role === 'client') {
+      const current = await query(db.from('clients').select('client_id,photographer_id')
+        .eq('user_id', user.id).maybeSingle(), 'load client account');
+      if (current) return existing;
+    } else if (existing.role === 'photographer') {
+      const current = await query(db.from('photographer_profiles').select('photographer_id')
+        .eq('user_id', user.id).maybeSingle(), 'load photographer account');
+      if (current) return existing;
+    }
+    // Do not reconstruct a missing affiliation from mutable signup metadata.
+    // A dedicated trusted provisioning/recovery path will replace legacy repair.
+    throw new OnboardingError(409, 'ACCOUNT_SETUP_REQUIRED', 'Your account setup requires completion. Please contact support.');
+  }
   const metadata = user.user_metadata ?? {};
   const role = metadata.signup_type;
   if (role !== 'client' && role !== 'photographer') {
     // Accounts created outside the registration flow must not be assigned an invented role.
-    return await getAccountProfile(db, user);
+    return null;
   }
   const firstName = cleanText(metadata.first_name, 100, 'First name');
   const lastName = cleanText(metadata.last_name, 100, 'Last name');
@@ -53,11 +70,6 @@ export async function completeAccount(db, user) {
     }
   } else {
     businessName = cleanText(metadata.business_name, 150, 'Business name');
-  }
-  const existing = await getAccountProfile(db, user);
-  if (existing && existing.role !== role) {
-    // Never change a role based on mutable user_metadata.
-    return existing;
   }
   // Confirm selected photographer is still published even if signup metadata was edited.
   if (role === 'client') {
