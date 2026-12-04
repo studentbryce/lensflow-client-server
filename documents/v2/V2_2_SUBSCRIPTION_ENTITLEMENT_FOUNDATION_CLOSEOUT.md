@@ -4,7 +4,7 @@
 **Checkpoint:** V2.2.10 — Functional verification and closeout  
 **Reviewed implementation:** develop/v2 at 8defca1a4148a310d5bd7d5569486b690cefe9b0  
 **Environment:** isolated LensFlow_V2 development database  
-**Disposition:** development implementation complete; limited browser mutation acceptance outstanding. Ready for V2.3 development, not commercial or production release.
+**Disposition:** development implementation and planned functional acceptance complete. Ready for V2.3 development, not commercial or production release.
 
 ## 1. Scope and outcome
 
@@ -73,20 +73,42 @@ Previously reported checkpoint results:
 - V2.2.6: 7 usage calculation assertions and both photographer reconciliations passed.
 - V2.2.7: operator confirmed 8/8 subscription API service unit tests.
 - V2.2.8: operator confirmed 6/6 presentation tests, successful Vite build, all 8 browser checks, and subsequent zero-error ESLint after legacy smoke-script cleanup.
-- V2.2.9: operator confirmed all seven administrator browser checks and successful sign-in with dedicated administrator identity. Operator approved subsequent UI styling. Five administrator presentation tests were authored, but their actual local execution and post-styling lint/build output were not supplied.
+- V2.2.9: operator confirmed all seven administrator browser checks and successful sign-in with dedicated administrator identity. Operator approved subsequent UI styling. All five administrator presentation tests and post-styling lint/build subsequently passed at final acceptance.
 
 V2.2.10: hosted baseline showed one active administrator, two photographers with two active Free assignments, zero invitations/redemptions, one administrator event, eight booking usage events and two matching resource reconciliations. A rollback-only lifecycle check on a marked synthetic photographer confirmed Free baseline, Professional UAT redemption, correct non-billed entitlement resolution, active service limit 50, 47 remaining, idempotent retry, one redemption, invitation revocation retaining existing grant, expiry reverting to Free with at-limit usage, and counter reconciliation. First attempt failed before fixture creation because the Auth metadata database column was misnamed; corrected attempt succeeded. Post-rollback counts were unchanged: two Free assignments, no invitations/redemptions, one administrator event. No real invitation secret, administrator personal details or credentials are recorded here.
 
-The lifecycle test exercised internal database operations, not authenticated HTTP mutation routes or simultaneous transactions. No broad regression suite was rerun.
+The rollback-only lifecycle test exercised internal database operations, not authenticated HTTP mutation routes or simultaneous transactions. Authenticated browser mutation acceptance was subsequently confirmed by the operator as recorded below. No broad regression suite was rerun.
 
-## 6. Short remaining acceptance
+## 6. Final acceptance — passed (operator-confirmed)
 
-Use existing synthetic photographer A only, not real customers:
-1. In the administrator portal, assign Professional complimentary/UAT access with a reason. In a separate browser profile sign in as Photographer A, refresh Subscription and confirm Professional with no billing required. Return the grant to Free in admin and refresh the photographer page.
-2. Create a single-use Professional UAT invitation with a short duration and a redemption deadline. Copy the one-time code privately, redeem from Photographer A's Free subscription page and confirm the allowance updates. Confirm administrator activity and redemption count. Revoke the invitation, confirm the redeemed grant remains, then return the photographer to Free. Historical audit records remain by design.
-3. Run the three new unit-test files together, lint and build, then confirm clean tree. Existing V2.1 smoke scripts assume exactly four Auth identities; do not rerun them unchanged now that a dedicated administrator exists.
+On 5 December 2026 (NZDT), the operator confirmed all eight final browser acceptance checks passed on the V2 development environment:
 
-No need to repeat V2.1 authentication or security regression suites for this handover. Record any functional blocker and fix it before relying on the affected workflow.
+- Administrator assignment of Professional complimentary access.
+- Photographer A displays Professional without subscription payment.
+- Return Photographer A to Free.
+- Generate a single-use Professional UAT invitation.
+- Redeem the invitation through the photographer subscription page.
+- Confirm updated allowances and administrator activity.
+- Revoke the invitation and confirm the redeemed grant remains.
+- Return Photographer A to Free.
+
+Historical audit records are retained by design. Post-acceptance database counts were not independently re-queried.
+
+| Local verification at d31ef02626a8180b5fed9e0d43c4ede3e1bba5bc | Result |
+|---|---|
+| Subscription service tests | 8/8 |
+| Subscription presentation tests | 6/6 |
+| Administrator presentation tests | 5/5 |
+| Combined focused tests | 19/19 passed, 0 failed, 107.4673 ms |
+| ESLint | 0 errors, 0 warnings |
+| Vite production build | Passed, 413 modules, 548 ms |
+| Main JavaScript bundle | 1,512.65 kB (409.45 kB gzip) |
+| Main CSS bundle | 456.74 kB (63.67 kB gzip) |
+| Git | develop/v2 synchronized, clean working tree |
+
+Build warnings for chunks over 500 kB and the ineffective dynamic Supabase client import remain deferred to V2.8. They did not prevent the build.
+
+All planned V2.2 development acceptance checks are complete. Remaining release-level checks are recorded in section 7. Existing V2.1 smoke scripts assume exactly four Auth identities; do not rerun them unchanged now that a dedicated administrator exists.
 
 ## 7. Known limitations and deferred work
 
@@ -109,4 +131,4 @@ The admin dashboard and search are scoped to the loaded page, not global platfor
 
 Start Cloudflare R2 design and migration on develop/v2, preserving V1. Use the existing central entitlement resolver and provider-neutral storage summary contract. Inventory original/preview/video and public website/portfolio/service objects, account by physical retained object bytes, reconcile ownership and avoid double counts. Introduce verified committed and reserved usage with atomic capacity reservations and failure/expiry cleanup. Preserve private gallery entitlement and delivery boundaries. Unknown inventory must not be represented as zero or unrestricted. Keep legacy storage migration and rollback strategy explicit. No live data migration or infrastructure purchase is authorized by this closeout.
 
-V2.2 implementation scope is closed for development progression, with the limited outstanding acceptance and release conditions above explicitly recorded.
+V2.2 implementation and planned functional acceptance are closed for development progression. Outstanding release conditions remain explicitly recorded above.
