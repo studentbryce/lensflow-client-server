@@ -1,5 +1,7 @@
 // Main application setup and routing
 import express from 'express';
+import { subscriptionRoutes, administratorRoutes } from './routes/subscriptionRoutes.js';
+import { subscriptionQuotaError } from './services/subscriptionService.js';
 import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
@@ -32,6 +34,8 @@ app.use(express.json());
 app.use('/api/health', healthRoutes);
 app.use('/api/public', publicWebsiteRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/photographer/subscription', subscriptionRoutes);
+app.use('/api/admin', administratorRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/client/bookings', clientBookingRoutes);
 app.use('/api/client', clientAccountRoutes);
@@ -65,6 +69,8 @@ app.use((req, res) => {
 // Express identifies error middleware by its four-argument signature.
 // eslint-disable-next-line no-unused-vars
 app.use((error, req, res, next) => {
+    const quotaError = subscriptionQuotaError(error);
+    if (quotaError) return res.status(409).set('Cache-Control','no-store').json({success:false,error:quotaError});
     console.error('API request failed:', error.message);
     if (error.cause?.code) {
         console.error('Database error code:', error.cause.code);
