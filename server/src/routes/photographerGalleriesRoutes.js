@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import {beginR2PhotoUpload,finalizeR2PhotoUpload,cancelR2PhotoUpload} from '../controllers/galleryR2UploadController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { listGalleries,galleryOptions,getGallery,postGallery,patchGallery,postMedia,deleteMedia,deleteGallery } from '../controllers/photographerGalleriesController.js';
 import { generateMediaPreview } from '../controllers/photographerMediaPreviewController.js';
@@ -15,6 +16,9 @@ router.get('/:id',getGallery);
 router.post('/',postGallery);
 router.patch('/:id',patchGallery);
 router.post('/:id/media',postMedia);
+router.post('/:id/r2-uploads',beginR2PhotoUpload);
+router.post('/:id/r2-uploads/:reservationId/finalize',finalizeR2PhotoUpload);
+router.post('/:id/r2-uploads/:reservationId/cancel',cancelR2PhotoUpload);
 router.post('/:id/media/:mediaId/preview',generateMediaPreview);
 router.get('/:id/media/:mediaId/preview/regeneration-check',previewRegenerationCheck);
 router.post('/:id/media/:mediaId/preview/regenerate',regenerateMediaPreview);
