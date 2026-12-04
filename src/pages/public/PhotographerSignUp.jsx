@@ -185,8 +185,8 @@ export default function PhotographerSignUp() {
 
             <div className="login-field">
               <label htmlFor="photographer-invitation">Subscription invitation code (optional)</label>
-              <input id="photographer-invitation" type="password" autoComplete="off" spellCheck={false} maxLength={64} value={invitation} onChange={event => setInvitation(event.target.value)} disabled={saving} />
-              <small>Without an invitation, your account starts on Free. A code is redeemed after email confirmation and password sign-in. Keep it for your records; this tab can temporarily remember it.</small>
+              <input id="photographer-invitation" aria-describedby="photographer-invitation-help" type="password" autoComplete="off" spellCheck={false} maxLength={64} value={invitation} onChange={event => setInvitation(event.target.value)} disabled={saving} />
+              <small className="login-field-note" id="photographer-invitation-help">Without an invitation, your account starts on Free. A code is redeemed after email confirmation and password sign-in. Keep it for your records; this tab can temporarily remember it.</small>
             </div>
 
             {error && (
