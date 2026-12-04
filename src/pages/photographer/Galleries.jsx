@@ -165,9 +165,9 @@ export default function Galleries() {
         await Promise.all(
           galleryCoverMedia.map(async (mediaItem) => {
             try {
-              const { data, error } = await supabase.storage
-                .from("client-media")
-                .createSignedUrl(mediaItem.storage_path, 60 * 60);
+              const { data, error } = mediaItem.storage_provider === 'r2'
+                ? { data: { signedUrl: mediaItem.signedUrl }, error: null }
+                : await supabase.storage.from("client-media").createSignedUrl(mediaItem.storage_path, 60 * 60);
 
               if (error) {
                 console.warn(`Unable to sign gallery cover for ${mediaItem.gallery_id}:`, error);
