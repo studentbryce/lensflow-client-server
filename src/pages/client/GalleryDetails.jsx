@@ -1,4 +1,4 @@
-import { BiPlay, BiImage, BiErrorCircle, BiArrowBack, BiDownload, BiCalendar, BiTimeFive, BiMap, BiImages, BiLockAlt, BiLinkExternal, BiPlusCircle, BiX, BiChevronLeft, BiChevronRight } from "react-icons/bi";
+import { BiPlay, BiImage, BiErrorCircle, BiArrowBack, BiDownload, BiCalendar, BiTimeFive, BiMap, BiImages, BiLockAlt, BiLinkExternal, BiPlusCircle, BiX, BiChevronLeft, BiChevronRight, BiRefresh } from "react-icons/bi";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import JSZip from "jszip";
@@ -164,6 +164,7 @@ function GalleryDetailsContent({ gallery_id, user, authLoading }) {
     // Retry is a user action. The effect itself performs only async loading,
     // and its cancellation guard rejects responses from superseded requests.
     const loadGallery = () => {
+        setSelectedMedia(null);
         setLoading(true);
         setError("");
         setRetryCount((count) => count + 1);
@@ -617,6 +618,11 @@ function GalleryDetailsContent({ gallery_id, user, authLoading }) {
                     </div>
 
                     <div className="gallery-details-header-actions">
+                        {media.some(item=>item.storage_provider==='r2') && (
+                            <button type="button" className="gallery-details-primary-button" disabled={downloadingAll || Boolean(downloadingId)} onClick={loadGallery}>
+                                <BiRefresh aria-hidden="true" /> Refresh media
+                            </button>
+                        )}
                         {gallery.allow_downloads &&
                             downloadableCount > 0 && (
                                 <button
@@ -1029,6 +1035,9 @@ function GalleryDetailsContent({ gallery_id, user, authLoading }) {
                         </div>
 
                         <div className="gallery-lightbox-actions">
+                            {selectedMedia.storage_provider==='r2' && (
+                                <button type="button" className="gallery-lightbox-button" title="Refresh media" aria-label="Refresh media" disabled={downloadingAll || Boolean(downloadingId)} onClick={loadGallery}><BiRefresh aria-hidden="true" /></button>
+                            )}
                             {gallery.allow_downloads &&
                                 selectedMedia.is_downloadable ===
                                 true && (
