@@ -1,5 +1,6 @@
 // Shared registration contract; no role or entitlement is granted by this client.
-export const MIN_SIGNUP_PASSWORD = 12;
+import { MIN_PASSWORD_LENGTH, passwordValidationError } from './passwordPolicy.js';
+export const MIN_SIGNUP_PASSWORD = MIN_PASSWORD_LENGTH;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const CONFIRMATION_MESSAGE = 'If registration is available for this email, check your inbox for a confirmation link. If you already have an account, sign in instead.';
 function clean(value,max,label) {
@@ -24,9 +25,8 @@ export function buildRegistration(input,origin) {
   if(!['client','photographer'].includes(role))throw new Error('Invalid registration type.');
   const email=normalizeRegistrationEmail(input.email);
   const metadata={signup_type:role,first_name:clean(input.firstName,100,'First name'),last_name:clean(input.lastName,100,'Last name')};
-  if(typeof password!=='string'||[...password].length<MIN_SIGNUP_PASSWORD)throw new Error('Use a password with at least 12 characters.');
-  if(new TextEncoder().encode(password).length>72)throw new Error('Choose a shorter password (maximum 72 UTF-8 bytes).');
-  if(password!==confirm)throw new Error('Your passwords do not match.');
+  const passwordError=passwordValidationError(password,confirm);
+  if(passwordError)throw new Error(passwordError);
   if(role==='photographer')metadata.business_name=clean(input.businessName,150,'Business name');
   else {
     if(!UUID.test(photographerId??''))throw new Error('Please select an available photographer.');
