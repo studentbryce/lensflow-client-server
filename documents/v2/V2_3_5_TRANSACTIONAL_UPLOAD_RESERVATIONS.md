@@ -1,0 +1,24 @@
+# V2.3.5 — Transactional upload reservations
+Date: 5 December 2026 NZDT. Hosted LensFlow_V2 migration 20261204221430_v2_transactional_upload_reservations.sql committed on develop/v2 (2d2b9aba894d021bb9bdb059f0b123218721ed31). V2.3.4 operator confirmed 16 matching migrations and subscription page compatibility.
+
+## Implemented foundation
+Private subscriptions.upload_reservations and owner-only SQL functions reserve_gallery_upload, claim_gallery_upload, commit_gallery_upload, cancel_gallery_upload, release_gallery_upload and reserved_storage_bytes. Reserve requires an owned gallery, valid MIME/size (25 MiB images, 250 MiB videos), effective video feature for new video reservations, operation UUID and complete-inventory marker. Tenant resource revision lock serializes quota-increasing reservations with plan changes. Identical operation key returns existing record, mismatched parameters rejected. Database-generated opaque staging and final keys. Existing gallery and Supabase paths untouched.
+
+Reserve 2x requested bytes to cover staging plus final copy. Reserved/finalizing = 2x. Committed_cleanup = registered final bytes + 1x staging liability. Cancelled_cleanup = 1x staging liability. Completed/cancelled = no reservation liability. No expiry-only release. Fifteen-minute signing window (individual URL <=120 seconds and cannot extend database deadline, five-second margin assumes synchronized clocks), 60-minute finalization window, cleanup no earlier than 75 minutes after creation. Time alone is not proof that in-flight uploads have drained. Trusted reconciliation must establish no remaining PUT can complete and verify provider absence before release. No automated cleanup job or recovery claim takeover yet. Interrupted finalization conservatively retains capacity; a lost response requires operator reconciliation, not a blind retry. Existing reservation completion does not increase the previously reserved total after downgrade. Generated previews, public publication, replacement/deletion and backup reservation paths will be integrated separately. Do not enable inventory markers or new upload routes while legacy bypasses exist.
+
+Storage usage snapshot reports verified committed + reserved bytes only for an attested complete inventory; current two photographers remain unmeasured. No new marker or real R2 object created.
+
+## Server foundation
+uploadReservationRepository.js uses parameterized statements and injected trusted query transport. uploadReservationService.js requires a trusted caller-derived photographer identity, independent gallery authorization callback, R2 adapter and ETag-bound content validation callback. Begin reserves before signing, finalization verifies source metadata/content before exclusive claim, conditionally copies to separately allocated final key and registers provider-verified final metadata; retries after recorded commit return same object id. Cancellation preserves stage liability. No HTTP route, database credential, concrete connection pool, production content verifier or business media-row creation added. Before live use, V2.3.6 must provision a narrowly authorized server-side database transport (not postgres owner or browser-accessible RPC), implement actual content verification, integrate atomic business media registration, handle recovery and cleanup, and verify browser upload constraints. Existing source ETag condition and unique final key are relied on for copy. No automatic fallback. Public media remains private until V2.3.7. Full coverage and actual usage activation at V2.3.8.
+
+## Verification
+Initial migration attempt failed on unparenthesized CASE in PL/pgSQL IF; verified table absent; corrected migration applied. Rollback-only synthetic checks passed: unverified inventory denial, gallery ownership, idempotency, over-quota denial with existing allocation, exclusive claim, metadata mismatch, finalization accounting/idempotency, early/unverified cleanup rejection, release of simulated staging liability, cancellation, usage summary, tenant isolation. This is sequential transactional verification, not a real simultaneous-connection race test or actual R2 finalization. Post-rollback counts: 0 reservations, 0 registered objects, 0 inventory markers. Private RLS no policy is intentional. No new public grants or definer functions. Supabase current functions docs consulted; changelog not fetched. Nine focused mocked JS tests committed, not run by connector. No new dependencies or Cloudflare changes.
+
+## Operator handover
+    git pull --ff-only
+    npx supabase migration list --linked
+    node --test server/tests/uploadReservation.test.js
+    npm run lint
+    git status
+
+Expect 17 matching migrations and nine passing tests. Hosted migration already applied, no db push. Keep MEDIA_STORAGE_PROVIDER=supabase. No broad regression or live storage smoke required at this checkpoint.
