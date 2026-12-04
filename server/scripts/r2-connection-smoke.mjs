@@ -11,6 +11,16 @@ function required(name){
   return value;
 }
 function quote(value){return '"'+value.replaceAll('\\','\\\\').replaceAll('"','\\"')+'"';}
+// R2 can report a missing Authorization header as HTTP 400 rather than 403.
+// Accept only the specific XML error, never an arbitrary Bad Request.
+function unsignedReadDenied(response){
+  const code=response.body.match(/<Code>\s*([A-Za-z][A-Za-z0-9]{0,79})\s*<\/Code>/)?.[1];
+  const authorizationOnly=/<Message>\s*Authorization\s*<\/Message>/.test(response.body);
+  const denied=(response.status===400&&code==='InvalidArgument'&&authorizationOnly)
+    ||(response.status===401&&code==='Unauthorized')
+    ||(response.status===403&&['AccessDenied','Unauthorized'].includes(code));
+  return {denied,code:code??'unrecognised',authorizationOnly};
+}
 async function main(){
   if(process.env.LENSFLOW_ENABLE_R2_SMOKE!=='1')throw new Error('Set LENSFLOW_ENABLE_R2_SMOKE=1 to enable this development-only test.');
   const account=required('R2_ACCOUNT_ID');
@@ -22,8 +32,8 @@ async function main(){
   assert.equal(required('R2_PUBLIC_BUCKET'),buckets[1],'Unexpected public bucket');
   assert.equal(required('MEDIA_STORAGE_PROVIDER'),'supabase','Keep legacy provider active during this checkpoint');
   const access=required('R2_ACCESS_KEY_ID'),secret=required('R2_SECRET_ACCESS_KEY');
-  assert.match(access,/^[a-zA-Z0-9]+$/,'Invalid access key format');
-  assert.match(secret,/^[a-zA-Z0-9]+$/,'Invalid secret key format');
+  if(!/^[a-zA-Z0-9]+$/.test(access))throw new Error('Invalid access key format');
+  if(!/^[a-zA-Z0-9]+$/.test(secret))throw new Error('Invalid secret key format');
   const version=spawnSync('curl',['--version'],{encoding:'utf8',windowsHide:true});
   if(version.error||version.status!==0)throw new Error('curl is required');
   const help=spawnSync('curl',['--help','all'],{encoding:'utf8',windowsHide:true});
@@ -58,8 +68,9 @@ async function main(){
       if(read.body!==body)throw new Error('Read-back content mismatch');
       console.log('PASS: '+bucket+' read-back');
       const anonymous=request('GET',bucket,key,undefined,false);
-      if(![401,403,404].includes(anonymous.status))throw new Error('Unexpected anonymous response '+anonymous.status);
-      console.log('PASS: '+bucket+' unsigned read denied');
+      const rejection=unsignedReadDenied(anonymous);
+      if(!rejection.denied)throw new Error('Unexpected anonymous response HTTP '+anonymous.status+' / '+rejection.code);
+      console.log('PASS: '+bucket+' unsigned read denied (HTTP '+anonymous.status+' / '+rejection.code+(rejection.authorizationOnly?' / Authorization':'')+')');
     }catch(error){
       failed=true;console.error('FAIL: '+bucket+' — '+error.message);
     }
