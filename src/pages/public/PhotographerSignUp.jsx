@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { registerAccount, resendRegistration, MIN_SIGNUP_PASSWORD, CONFIRMATION_MESSAGE } from "../../lib/registration";
 import "./Login.css";
 import brandLogo from "../../assets/images/Lensflow_brand_logo-transparent.png";
 
@@ -15,63 +16,55 @@ export default function PhotographerSignUp() {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
+  const [resendMessage, setResendMessage] = useState("");
+  const [confirmationEmail, setConfirmationEmail] = useState("");
+  const [confirmationTarget, setConfirmationTarget] = useState(null);
+  const [resendAfter, setResendAfter] = useState(0);
 
   async function submit(event) {
     event.preventDefault();
     if (lock.current) return;
 
     setError("");
-
-    if (!firstName.trim() || !lastName.trim()) {
-      setError("Please enter your first and last name.");
-      return;
-    }
-
-    if (!businessName.trim()) {
-      setError("Please enter your photography business name.");
-      return;
-    }
-
-    if (password !== confirm) {
-      setError("Your passwords do not match.");
-      return;
-    }
-
     lock.current = true;
     setSaving(true);
-
     try {
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          data: {
-            signup_type: "photographer",
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
-            business_name: businessName.trim(),
-          },
-          emailRedirectTo: `${window.location.origin}/photographer`,
-        },
-      });
-
-      if (signUpError) throw signUpError;
-
-      if (data.session) {
-        window.location.assign("/photographer");
-      } else {
-        setMessage(
-          "Check your email for a confirmation link to finish creating your photographer account."
-        );
-        setPassword("");
-        setConfirm("");
+      const input = {role: "photographer", firstName, lastName, email, password, confirm, businessName};
+      const result = await registerAccount(supabase.auth, input, window.location.origin);
+      if (!result.confirmationRequired) {
+        window.location.assign(result.destination);
+        return;
       }
+      setConfirmationEmail(result.email);
+      setConfirmationTarget({});
+      setResendAfter(Date.now()+60000);
+      setMessage(CONFIRMATION_MESSAGE);
+      setPassword("");
+      setConfirm("");
     } catch (err) {
-      setError(
-        err.message ||
-          "Unable to create your photographer account. Please try again."
-      );
+      setError(err.message);
     } finally {
+      lock.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function resend() {
+    if (lock.current || !confirmationTarget) return;
+    if (Date.now() < resendAfter) {
+      setResendMessage("Please wait at least 60 seconds between confirmation requests.");
+      return;
+    }
+    lock.current = true;
+    setSaving(true);
+    setResendMessage("");
+    try {
+      const response = await resendRegistration(supabase.auth, confirmationEmail, window.location.origin, "photographer", confirmationTarget.photographerId, confirmationTarget.serviceId);
+      setResendMessage(response);
+    } catch (err) {
+      setResendMessage(err.message);
+    } finally {
+      setResendAfter(Date.now()+60000);
       lock.current = false;
       setSaving(false);
     }
@@ -94,9 +87,7 @@ export default function PhotographerSignUp() {
         </div>
 
         {message ? (
-          <div className="login-success" role="status">
-            {message}
-          </div>
+          <div className="login-success"><p role="status">{message}</p><p>Check your spam folder if the message does not arrive.</p><button type="button" className="login-back" onClick={resend} disabled={saving}>{saving ? "Sending…" : "Resend confirmation email"}</button>{resendMessage && <p role="status">{resendMessage}</p>}</div>
         ) : (
           <form className="login-form" onSubmit={submit}>
             <div className="login-form-grid">
@@ -158,14 +149,14 @@ export default function PhotographerSignUp() {
 
             <div className="login-field">
               <label htmlFor="photographer-password">
-                Password (at least 8 characters)
+                Password (at least 12 characters)
               </label>
               <input
                 id="photographer-password"
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={8}
+                minLength={MIN_SIGNUP_PASSWORD}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 disabled={saving}
@@ -179,7 +170,7 @@ export default function PhotographerSignUp() {
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={8}
+                minLength={MIN_SIGNUP_PASSWORD}
                 value={confirm}
                 onChange={(event) => setConfirm(event.target.value)}
                 disabled={saving}
