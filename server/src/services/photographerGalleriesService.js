@@ -1,12 +1,13 @@
 import { BookingRequestError } from './bookingCreateService.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
+import { signAuthorizedGalleryAsset } from '../storage/galleryMediaDelivery.js';
 import { registeredGalleryMediaPaths, removeRegisteredGalleryFiles } from './galleryMediaDeletion.js';
 
 // constants for validation and pagination
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 400;
 const GALLERY = 'gallery_id,photographer_id,client_id,booking_id,name,description,is_published,allow_downloads,created_at,updated_at';
-const MEDIA = 'media_id,gallery_id,photographer_id,file_name,storage_path,media_type,mime_type,file_size,thumbnail_path,is_downloadable,uploaded_at';
+const MEDIA = 'media_id,gallery_id,photographer_id,file_name,storage_path,media_type,mime_type,file_size,thumbnail_path,is_downloadable,uploaded_at,storage_provider';
 const BOOKING = 'booking_id,client_id,service_id,booking_date,start_time,end_time,location,status,total_amount';
 const CLIENT = 'client_id,user_id';
 const PROFILE = 'user_id,first_name,last_name,email,phone';
@@ -98,8 +99,15 @@ export async function listPhotographerGalleries(db,userId) {
   const ids=[...new Set(clients.map(c=>c.user_id).filter(Boolean))];
   const profiles=[];
   for(let i=0;i<ids.length;i+=150) profiles.push(...(await read(db.from('profiles').select(PROFILE).in('user_id',ids.slice(i,i+150)),'Unable to load client profiles.')??[]));
-  const galleryIds=new Set(galleries.map(g=>g.gallery_id));
-  return {photographer_id:id,galleries,clients,profiles,bookings,media:media.filter(m=>galleryIds.has(m.gallery_id))};
+  const galleryMap=new Map(galleries.map(g=>[g.gallery_id,g]));
+  const owned=media.filter(m=>galleryMap.has(m.gallery_id));
+  const seen=new Set();
+  const enriched=await Promise.all(owned.map(async item=>{
+    if(item.storage_provider!=='r2'||item.media_type!=='image'||seen.has(item.gallery_id))return item;
+    seen.add(item.gallery_id);
+    return {...item,signedUrl:await signAuthorizedGalleryAsset(db,item,galleryMap.get(item.gallery_id),{path:item.storage_path,expiresIn:60})};
+  }));
+  return {photographer_id:id,galleries,clients,profiles,bookings,media:enriched};
 }
 
 // Helper function to get the photographer's gallery options, including clients, profiles, bookings, and existing galleries
@@ -116,7 +124,11 @@ export async function getPhotographerGallery(db,userId,id) {
     related(db,p.photographer_id,gallery),
     all(()=>db.from('media').select(MEDIA).eq('gallery_id',id).eq('photographer_id',p.photographer_id).order('uploaded_at',{ascending:false}),'Unable to load gallery media.'),
   ]);
-  return {photographer_id:p.photographer_id,gallery,client,booking,media};
+  const enriched=await Promise.all(media.map(async item=>item.storage_provider==='r2'?{...item,
+    signedUrl:await signAuthorizedGalleryAsset(db,item,gallery,{path:item.storage_path,expiresIn:60}),
+    previewUrl:item.thumbnail_path?await signAuthorizedGalleryAsset(db,item,gallery,{path:item.thumbnail_path,expiresIn:300}):null
+  }:item));
+  return {photographer_id:p.photographer_id,gallery,client,booking,media:enriched};
 }
 
 // Helper function to validate a client ID, throwing a BookingRequestError if invalid
@@ -171,6 +183,7 @@ export async function deletePhotographerGalleryMedia(db,userId,id,mediaId) {
   await ownedGallery(db,p.photographer_id,id);
   const media=await read(db.from('media').select(MEDIA).eq('media_id',mediaId).eq('gallery_id',id).eq('photographer_id',p.photographer_id).maybeSingle(),'Unable to load media.');
   if(!media)fail(404,'MEDIA_NOT_FOUND','Media could not be found.');
+  if(media.storage_provider==='r2')fail(409,'R2_DELETE_UNAVAILABLE','R2 deletion is not enabled during migration.');
   const paths=registeredGalleryMediaPaths([media],p.photographer_id,id);
   await removeRegisteredGalleryFiles(db,paths);
   const deleted=await read(db.from('media').delete().eq('media_id',mediaId).eq('gallery_id',id).eq('photographer_id',p.photographer_id).select('media_id').maybeSingle(),'Unable to delete media.');
@@ -182,6 +195,7 @@ export async function deletePhotographerGallery(db,userId,id) {
   const p=await resolvePhotographer(db,userId);
   await ownedGallery(db,p.photographer_id,id);
   const media=await all(()=>db.from('media').select(MEDIA).eq('gallery_id',id).eq('photographer_id',p.photographer_id).order('media_id',{ascending:true}),'Unable to load gallery media.');
+  if(media.some(item=>item.storage_provider==='r2'))fail(409,'R2_DELETE_UNAVAILABLE','R2 gallery deletion is not enabled during migration.');
   // Validate EVERY registered path before performing any Storage deletion.
   const paths=registeredGalleryMediaPaths(media,p.photographer_id,id);
   await removeRegisteredGalleryFiles(db,paths);
