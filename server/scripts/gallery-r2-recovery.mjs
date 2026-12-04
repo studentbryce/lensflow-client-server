@@ -22,8 +22,8 @@ try{
     const row=await recoverR2GalleryReservation({query,storage,reservationId:args[0],apply,drained:apply});
     console.log(JSON.stringify({state:row.state,eligible:row.eligible,objectCount:row.paths.length,applied:apply}));
   }else{
-    // Only retry a previously requested deletion; the operator supplies
-    // the exact verified user, gallery and media IDs from the existing job.
+    // Explicit operator-authorized deletion or retry. Use only the verified
+    // user, gallery and media IDs for a requested removal.
     await deleteR2GalleryMedia({query,storage,userId:args[0],galleryId:args[1],mediaId:args[2]});
     console.log('PASS: gallery media deletion completed.');
   }
