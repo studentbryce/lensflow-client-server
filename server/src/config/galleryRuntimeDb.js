@@ -27,8 +27,14 @@ export async function openGalleryRuntimeDiagnosticPool(env=process.env){
     fail('GALLERY_DB_SMOKE_DISABLED','Enable the local diagnostic only while legacy storage remains active.');
   return createPool(env);
 }
-export async function queryGalleryRuntime(sql,values){
-  if(!r2GalleryUploadsEnabled())fail('R2_UPLOADS_DISABLED','R2 gallery uploads are disabled.');
+// Existing R2 media must remain removable when new uploads are paused.
+// Only internal lifecycle services may use this fixed trusted transport.
+export async function queryGalleryLifecycle(sql,values){
   if(!poolPromise)poolPromise=createPool(process.env).catch(error=>{poolPromise=undefined;throw error;});
   return (await poolPromise).query(sql,values);
+}
+
+export async function queryGalleryRuntime(sql,values){
+  if(!r2GalleryUploadsEnabled())fail('R2_UPLOADS_DISABLED','R2 gallery uploads are disabled.');
+  return queryGalleryLifecycle(sql,values);
 }
