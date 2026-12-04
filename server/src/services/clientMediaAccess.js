@@ -6,7 +6,7 @@
  * These decisions do NOT replace Supabase Storage RLS. Apply the matching
  * Storage SELECT policy before treating original-file access as protected.
  */
-import { originalPathIsValid, previewPathForMedia, isUuid } from './mediaPreviewPaths.js';
+import { originalPathIsValid, previewPathForMedia, r2PreviewPathIsValid, isUuid } from './mediaPreviewPaths.js';
 
 // Helper function to determine the display asset for a media item in a gallery, based on ownership, download permissions, and media type
 export function clientDisplayAsset(item, gallery) {
@@ -23,6 +23,10 @@ export function clientDisplayAsset(item, gallery) {
 
   if (item.media_type !== 'image') return null;
   const expected = previewPathForMedia(item.photographer_id, item.gallery_id, item.media_id);
+  if(item.storage_provider==='r2'){
+    if(!r2PreviewPathIsValid(item.thumbnail_path,item.photographer_id,item.gallery_id,item.media_id))return null;
+    return {path:item.thumbnail_path,expiresIn:300};
+  }
   if (item.thumbnail_path !== expected) return null;
   return { path: expected, expiresIn: 300 };
 }
