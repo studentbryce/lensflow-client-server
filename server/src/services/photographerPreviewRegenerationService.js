@@ -47,10 +47,11 @@ async function context(db, userId, galleryId, mediaId) {
     .eq('gallery_id', galleryId).eq('photographer_id', photographerId).maybeSingle(), 'gallery ownership');
   if (!gallery) fail(404, 'GALLERY_NOT_FOUND', 'Gallery not found.');
   const media = await one(db.from('media')
-    .select('media_id,gallery_id,photographer_id,media_type,mime_type,file_size,storage_path,thumbnail_path')
+    .select('media_id,gallery_id,photographer_id,media_type,mime_type,file_size,storage_path,thumbnail_path,storage_provider')
     .eq('media_id', mediaId).eq('gallery_id', galleryId)
     .eq('photographer_id', photographerId).maybeSingle(), 'media ownership');
   if (!media) fail(404, 'MEDIA_NOT_FOUND', 'Media not found.');
+  if (media.storage_provider==='r2') fail(409,'R2_REGENERATION_UNAVAILABLE','R2 preview regeneration is not enabled during migration.');
   if (media.media_type !== 'image' || !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(media.mime_type)) {
     fail(415, 'UNSUPPORTED_MEDIA', 'Only JPEG, PNG and WebP originals can be regenerated.');
   }
