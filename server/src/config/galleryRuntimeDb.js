@@ -14,11 +14,18 @@ async function createPool(env){
   const ca=await readFile(env.GALLERY_DB_CA_FILE,'utf8');
   const {Pool}=await import('pg');
   const pool=new Pool({host,port,user,password:env.GALLERY_DB_PASSWORD,database:'postgres',
-    ssl:{ca,rejectUnauthorized:true},max:2,connectionTimeoutMillis:5000,idleTimeoutMillis:10000,
+    ssl:{ca,rejectUnauthorized:true,servername:host},max:2,connectionTimeoutMillis:5000,idleTimeoutMillis:10000,
     application_name:'lensflow-v2-gallery-runtime'});
   // Prevent an idle socket error from terminating Express; never log raw credentials.
   pool.on('error',()=>{});
   return pool;
+}
+// A separate opt-in pool for a local read-only connection diagnostic.
+// Never changes the application feature flag or exposes an HTTP endpoint.
+export async function openGalleryRuntimeDiagnosticPool(env=process.env){
+  if(env.LENSFLOW_ENABLE_GALLERY_DB_SMOKE!=='1'||r2GalleryUploadsEnabled(env)||env.MEDIA_STORAGE_PROVIDER!=='supabase')
+    fail('GALLERY_DB_SMOKE_DISABLED','Enable the local diagnostic only while legacy storage remains active.');
+  return createPool(env);
 }
 export async function queryGalleryRuntime(sql,values){
   if(!r2GalleryUploadsEnabled())fail('R2_UPLOADS_DISABLED','R2 gallery uploads are disabled.');
