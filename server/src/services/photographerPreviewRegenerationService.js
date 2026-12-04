@@ -8,9 +8,12 @@
  * RLS migration.
  */
 import { randomUUID, createHash } from 'node:crypto';
+import {inspectR2GalleryPreview,regenerateR2GalleryPreview} from '../storage/galleryPreviewRevision.js';
+import {openR2Storage} from '../storage/r2Storage.js';
+import {queryGalleryLifecycle} from '../config/galleryRuntimeDb.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
 import { createWatermarkedPreview } from './imagePreviewProcessor.js';
-import { isUuid, originalPathIsValid, previewPathForMedia, watermarkForBusiness, MAX_IMAGE_BYTES } from './mediaPreviewPaths.js';
+import { isUuid, originalPathIsValid, previewPathForMedia, r2PreviewPathIsValid, watermarkForBusiness, MAX_IMAGE_BYTES } from './mediaPreviewPaths.js';
 
 // Custom error class for preview regeneration errors, including HTTP status and error code
 export class PreviewRegenerationError extends Error {
@@ -51,7 +54,6 @@ async function context(db, userId, galleryId, mediaId) {
     .eq('media_id', mediaId).eq('gallery_id', galleryId)
     .eq('photographer_id', photographerId).maybeSingle(), 'media ownership');
   if (!media) fail(404, 'MEDIA_NOT_FOUND', 'Media not found.');
-  if (media.storage_provider==='r2') fail(409,'R2_REGENERATION_UNAVAILABLE','R2 preview regeneration is not enabled during migration.');
   if (media.media_type !== 'image' || !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(media.mime_type)) {
     fail(415, 'UNSUPPORTED_MEDIA', 'Only JPEG, PNG and WebP originals can be regenerated.');
   }
@@ -60,6 +62,10 @@ async function context(db, userId, galleryId, mediaId) {
   }
   if (!originalPathIsValid(media.storage_path, photographerId, galleryId)) {
     fail(409, 'INVALID_ORIGINAL_PATH', 'The registered original path is invalid.');
+  }
+  if(media.storage_provider==='r2'){
+    if(!r2PreviewPathIsValid(media.thumbnail_path,photographerId,galleryId,mediaId))fail(409,'PREVIEW_PATH_MISMATCH','Invalid registered R2 preview.');
+    return {photographer,media,expectedPath:media.thumbnail_path};
   }
   const expectedPath = previewPathForMedia(photographerId, galleryId, mediaId);
   if (media.thumbnail_path !== expectedPath) {
@@ -72,6 +78,12 @@ async function context(db, userId, galleryId, mediaId) {
 // Returns the existing preview size and SHA256, the original size and SHA256, and a flag indicating whether it is safe to attempt regeneration.
 export async function inspectPhotographerPreviewRegeneration(db, userId, galleryId, mediaId) {
   const { media, expectedPath, bucket } = await context(db, userId, galleryId, mediaId);
+  if(media.storage_provider==='r2'){
+    let storage;
+    try{storage=await openR2Storage();return await inspectR2GalleryPreview({storage,media});}
+    catch{fail(409,'PREVIEW_UNAVAILABLE','Registered R2 preview is unavailable.');}
+    finally{storage?.close();}
+  }
   const existing = await readObject(bucket, expectedPath, 'PREVIEW_UNAVAILABLE');
   if (!existing.length || existing.length > MAX_IMAGE_BYTES) fail(409, 'PREVIEW_INVALID', 'Existing preview size is invalid.');
   const original = await readObject(bucket, media.storage_path, 'ORIGINAL_UNAVAILABLE');
@@ -95,6 +107,14 @@ export async function regeneratePhotographerPreview(db, userId, galleryId, media
   newId = randomUUID,
 } = {}) {
   const { photographer, media, expectedPath, bucket } = await context(db, userId, galleryId, mediaId);
+  if(media.storage_provider==='r2'){
+    let storage;
+    try{storage=await openR2Storage();return await regenerateR2GalleryPreview({query:queryGalleryLifecycle,storage,userId,media,businessName:photographer.business_name,processor});}
+    catch(error){
+      const code=error?.code==='PREVIEW_UNCHANGED'?'PREVIEW_UNCHANGED':error?.message==='SUBSCRIPTION_QUOTA_EXCEEDED'?'SUBSCRIPTION_QUOTA_EXCEEDED':'PREVIEW_REVISION_PENDING';
+      fail(409,code,code==='PREVIEW_UNCHANGED'?'Generated preview is identical; no files were changed.':code==='SUBSCRIPTION_QUOTA_EXCEEDED'?'Not enough storage for the replacement preview.':'Preview replacement could not be completed; the current preview remains registered. Check reconciliation before retrying.');
+    }finally{storage?.close();}
+  }
   const oldPreview = await readObject(bucket, expectedPath, 'PREVIEW_UNAVAILABLE');
   if (!oldPreview.length || oldPreview.length > MAX_IMAGE_BYTES) fail(409, 'PREVIEW_INVALID', 'Existing preview size is invalid.');
   const original = await readObject(bucket, media.storage_path, 'ORIGINAL_UNAVAILABLE');
