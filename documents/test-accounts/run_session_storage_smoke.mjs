@@ -78,13 +78,23 @@ const store=c=>c.storage.from(bucket);
 const privileged=store(admin);
 const options={contentType:'image/webp',cacheControl:'0',upsert:false};
 // Fixed 1x1 lossless WebP image.
-const image=Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==','base64');
+const image=Buffer.from('UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAdQwIj+ByKi/wEA','base64');
 // Use a valid PNG for the independent owner CRUD probe; two different valid PNGs.
-const png1=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64');
-const png2=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=','base64');
+const png1=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC','base64');
+const png2=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC','base64');
 const pngOpts={contentType:'image/png',cacheControl:'0',upsert:false};
+// Bypass CDN cache for direct object downloads, without changing their JWT.
+async function freshFetch(input,init){
+ const u=new globalThis.URL(typeof input==='string'?input:input.url??input.href);
+ const method=(init?.method??input?.method??'GET').toUpperCase();
+ if(method==='GET'&&u.origin===URL&&u.pathname.startsWith('/storage/v1/object/')&&!u.pathname.includes('/list/')){
+  u.searchParams.set('cacheNonce',randomUUID());
+  return fetch(u.toString(),{...init,cache:'no-store'});
+ }
+ return fetch(input,init);
+}
 function access(token){
- return store(createClient(URL,pub,{global:{headers:token?{Authorization:'Bearer '+token}:{}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}));
+ return store(createClient(URL,pub,{global:{fetch:freshFetch,headers:token?{Authorization:'Bearer '+token}:{}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}));
 }
 function denial(r){
  assert.ok(r.error,'Expected Storage denial');
@@ -93,8 +103,11 @@ function denial(r){
  assert.ok([401,403,404].includes(status)||['AccessDenied','Unauthorized','InvalidJWT','NoSuchKey','not_found','42501'].includes(code),'Unexpected Storage error category: '+status);
 }
 async function bytes(s,path,expected){
- const blob=ok(await s.download(path),'Download');
- assert.deepEqual(Buffer.from(await blob.arrayBuffer()),expected);
+ const r=await s.download(path);
+ if(r.error){console.error('Download failed; status='+String(r.error.statusCode??r.error.status??'unknown'));throw new Error('Download failed');}
+ const actual=Buffer.from(await r.data.arrayBuffer());
+ if(!actual.equals(expected))console.error('Byte mismatch: expected length='+expected.length+' actual length='+actual.length+' matches initial PNG='+actual.equals(png1)+' matches replacement PNG='+actual.equals(png2));
+ assert.ok(actual.equals(expected),'File content mismatch');
 }
 async function upload(s,path,body=image,opts=options){
  objects.add(path);return s.upload(path,body,opts);
@@ -106,10 +119,11 @@ async function listed(s,path,expected){
 }
 async function sign(s,path,seconds=120){
  const d=ok(await s.createSignedUrl(path,seconds),'Sign');
- assert.ok(d.signedUrl);const u=new URL(d.signedUrl);assert.equal(u.origin,URL);return d.signedUrl;
+ assert.ok(d.signedUrl);const u=new globalThis.URL(d.signedUrl);assert.equal(u.origin,URL);return d.signedUrl;
 }
 async function signedBytes(url,expected){
- const r=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
+ const u=new globalThis.URL(url);u.searchParams.set('cacheNonce',randomUUID());
+ const r=await fetch(u.toString(),{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
  assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),expected);
 }
 async function insert(table,key,row){
@@ -248,7 +262,7 @@ try{
  const expiry=await sign(C,ma.preview,10);
  await check('short signed URL initially usable',async()=>signedBytes(expiry,image));
  await new Promise(resolve=>setTimeout(resolve,12000));
- await check('expired signed URL denied',async()=>{const r=await fetch(expiry,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});assert.ok([400,401,403,404].includes(r.status));});
+ await check('expired signed URL denied',async()=>{const u=new globalThis.URL(expiry);u.searchParams.set('cacheNonce',randomUUID());const r=await fetch(u.toString(),{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});assert.ok([400,401,403,404].includes(r.status));});
  await check('client local sign-out',async()=>ok(await c.c.auth.signOut({scope:'local'}),'Sign-out'));
  await check('revoked client preview denied',async()=>denial(await C.download(ma.preview)));
  await check('revoked client signing denied',async()=>denial(await C.createSignedUrl(ma.preview,60)));
