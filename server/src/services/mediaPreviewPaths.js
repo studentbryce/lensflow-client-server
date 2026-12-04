@@ -28,3 +28,12 @@ export function watermarkForBusiness(businessName) {
   const cleaned = typeof businessName === 'string' ? businessName.replace(/\s+/g, ' ').trim() : '';
   return (cleaned || 'LensFlow Preview').slice(0, 48);
 }
+
+// R2 supports immutable versioned previews. Legacy Supabase retains its exact
+// deterministic preview path. Only a path from the trusted media row is signed.
+export function r2PreviewPathIsValid(path,photographerId,galleryId,mediaId){
+  if(![photographerId,galleryId,mediaId].every(isUuid)||typeof path!=='string')return false;
+  if(path===previewPathForMedia(photographerId,galleryId,mediaId))return true;
+  const prefix=photographerId+'/'+galleryId+'/previews/'+mediaId+'/';
+  return path.startsWith(prefix)&&path.endsWith('.webp')&&isUuid(path.slice(prefix.length,-5));
+}
