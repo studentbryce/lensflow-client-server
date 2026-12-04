@@ -47,16 +47,11 @@ async function api(token,path,method='GET',body){
  if(token)headers.Authorization='Bearer '+token;
  if(body!==undefined)headers['Content-Type']='application/json';
  const r=await fetch(URL+'/rest/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
- const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{}
+ const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{/* Non-JSON responses retain the null fallback. */}
  return {status:r.status,data};
 }
 function rows(r,n){assert.ok(r.status>=200&&r.status<300);assert.ok(Array.isArray(r.data));assert.equal(r.data.length,n);}
-function forbidden(r){assert.ok([401,403].includes(r.status));assert.equal(r.data?.code,'42501');}
-function rpcDenied(r){forbidden(r);assert.equal(r.data?.message,'APPLICATION_SESSION_REQUIRED');}
-const profile=id=>'profiles?select=user_id,role&user_id=eq.'+id;
-const exception=id=>'availability_exceptions?select=exception_id,photographer_id,reason&exception_id=eq.'+id;
 const rpc=(token,name,args={})=>api(token,'rpc/'+name,'POST',args);
-function busy(token,id){return rpc(token,'get_booking_busy_times',{p_photographer_id:id,p_date:'2099-01-02'});}
 async function signIn(f,user){
  const c=make(pub);clients.push(c);
  const password=fixturePassword(f[0]);
@@ -212,7 +207,7 @@ try{
  ok(await admin.from('photographer_profiles').update({published:false}).eq('photographer_id',pp),'Unpublish disposable profile');
  for(const [table,key,,columns] of resources)await check('anonymous unpublished '+table+' hidden',async()=>visible(null,table,pp,key,[],columns));
  await check('known public URL still retrievable after unpublishing',async()=>publicBytes(bucket,path,png1));
- for(const {bucket,path,expected,folder} of probes){
+ for(const {bucket,path,folder} of probes){
   const A=access(tok(a),bucket);
   // Keep the original object for revocation checks; delete a separate probe.
   const del=path.slice(0,path.lastIndexOf('/')+1)+'delete.png';
@@ -236,7 +231,7 @@ finally{
   try{ok(await admin.from(item.table).delete().eq(item.key,item.id),'Cleanup');assert.equal(ok(await admin.from(item.table).select(item.key).eq(item.key,item.id),'Verify cleanup').length,0);}
   catch{failed=true;console.error('CLEANUP REQUIRED: '+item.table+' '+item.id);}
  }
- for(const c of clients){try{const r=await c.auth.signOut({scope:'local'});if(r.error&&r.error.code!=='session_not_found'&&r.error.name!=='AuthSessionMissingError')throw new Error();}catch{failed=true;console.error('CLEANUP: local session sign-out failed');}}
+ for(const c of clients){try{const r=await c.auth.signOut({scope:'local'});if(r.error&&r.error.code!=='session_not_found'&&r.error.name!=='AuthSessionMissingError'){failed=true;console.error('CLEANUP: local session sign-out failed');}}catch{failed=true;console.error('CLEANUP: local session sign-out failed');}}
  for(const u of disposableUsers.reverse()){
   try{const current=ok(await admin.auth.admin.getUserById(u.id),'Verify identity').user;assert.equal(current.email,u.email);assert.equal(current.app_metadata?.lensflow_public_probe,run);ok(await admin.auth.admin.deleteUser(u.id),'Delete identity');}
   catch{failed=true;console.error('CLEANUP REQUIRED: Auth identity '+u.id);}
