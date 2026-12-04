@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeInvitation,savePendingInvitation,readPendingInvitation,clearPendingInvitation,formatResourceValue,quotaMessage } from '../../src/lib/subscriptionPresentation.js';
+const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};};
+const code='a'.repeat(64);
+test('optional code is normalized and invalid codes rejected',()=>{assert.equal(normalizeInvitation(' '+code.toUpperCase()+' '),code);assert.equal(normalizeInvitation(''),'');assert.throws(()=>normalizeInvitation('bad'));});
+test('signup draft scoped to matching email and cleared explicitly',()=>{const s=storage();assert.equal(savePendingInvitation(s,'USER@example.invalid',code,1),true);assert.equal(readPendingInvitation(s,'other@example.invalid',2),'');assert.equal(readPendingInvitation(s,'user@example.invalid',2),code);clearPendingInvitation(s);assert.equal(readPendingInvitation(s,'user@example.invalid',2),'');});
+test('expired signup draft unavailable',()=>{const s=storage();savePendingInvitation(s,'a@example.invalid',code,1);assert.equal(readPendingInvitation(s,'a@example.invalid',86400001),'');});
+test('storage failure does not prevent account setup',()=>{assert.equal(savePendingInvitation({setItem(){throw Error('blocked');}},'a@example.invalid',code),false);});
+test('storage amounts preserve unknown status',()=>{assert.equal(formatResourceValue('storage_bytes',null),'Unknown');assert.equal(formatResourceValue('storage_bytes',1000000000),'1 GB');assert.equal(formatResourceValue('storage_bytes',1000000000000),'1 TB');});
+test('quota errors identify the resource',()=>{assert.match(quotaMessage('active_services'),/Active services/);assert.match(quotaMessage('unknown'),/Subscription limit/);});
