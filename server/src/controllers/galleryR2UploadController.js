@@ -5,6 +5,7 @@ import {queryGalleryRuntime,r2GalleryUploadsEnabled} from '../config/galleryRunt
 import {createGalleryRuntimeRepository} from '../storage/galleryRuntimeRepository.js';
 import {createUploadReservationService} from '../storage/uploadReservationService.js';
 import {finalizeGalleryPhoto,prepareGalleryPhoto} from '../storage/galleryPhotoUploadService.js';
+import {verifyGalleryVideo,r2GalleryVideosEnabled} from '../storage/galleryVideoValidation.js';
 import {openR2Storage} from '../storage/r2Storage.js';
 import {fail} from '../storage/storageContract.js';
 
@@ -12,6 +13,10 @@ const errors={
   GALLERY_NOT_FOUND:[404,'Gallery not available.'],RESERVATION_NOT_FOUND:[404,'Upload reservation not available.'],
   INVALID_UPLOAD_RESERVATION:[400,'Invalid photo upload request.'],INVALID_FILE:[400,'Invalid photo name.'],
   PHOTO_REQUIRED:[415,'The R2 photo workflow accepts JPEG, PNG or WebP only.'],
+  VIDEO_REQUIRED:[415,'The video workflow accepts MP4, MOV or WebM only.'],
+  VIDEO_VALIDATION_UNAVAILABLE:[503,'Video validation is not available.'],
+  VIDEO_VALIDATION_BUSY:[409,'Another video is being validated. Retry shortly.'],
+  SUBSCRIPTION_FEATURE_UNAVAILABLE:[403,'Your subscription does not include video galleries.'],
   SUBSCRIPTION_QUOTA_EXCEEDED:[409,'Not enough storage for this photo and its temporary copies.'],
   STORAGE_INVENTORY_UNVERIFIED:[409,'Storage migration has not been activated for this photographer.'],
   RESERVATION_OPERATION_CONFLICT:[409,'This operation has already been used.'],
@@ -28,15 +33,17 @@ function validate(body,allowed){
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k)))
     fail('INVALID_UPLOAD_RESERVATION','Invalid upload request.');
 }
-function handler(action){return async(req,res)=>{
+function handler(action,kind='photo'){return async(req,res)=>{
   res.set('Cache-Control','no-store');
   if(!r2GalleryUploadsEnabled())return res.status(503).json({success:false,error:{code:'R2_UPLOADS_DISABLED',message:'R2 gallery uploads are not enabled.'}});
+  if(kind==='video'&&!r2GalleryVideosEnabled())return res.status(503).json({success:false,error:{code:'VIDEO_VALIDATION_UNAVAILABLE',message:'R2 video uploads are not enabled.'}});
   let storage;
   try{
     const galleryId=req.params.id;
     if(!isUuid(galleryId))fail('INVALID_UPLOAD_RESERVATION','Invalid gallery.');
     if(action!=='begin'&&!isUuid(req.params.reservationId))fail('INVALID_UPLOAD_RESERVATION','Invalid reservation.');
     validate(req.body,action==='begin'?['operationKey','size','type']:action==='finalize'?['fileName']:[]);
+    if(action==='finalize'&&(typeof req.body.fileName!=='string'||!req.body.fileName.trim()||req.body.fileName.length>255||[...req.body.fileName].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127)))fail('INVALID_FILE','Invalid media name.');
     const db=createUserSupabaseClient(req.accessToken);
     const p=await resolvePhotographer(db,req.user.id);
     const photographerId=p.photographer_id;
@@ -46,17 +53,19 @@ function handler(action){return async(req,res)=>{
       return !error&&!!data;
     };
     if(!await authorizeGallery({photographerId,galleryId}))fail('GALLERY_NOT_FOUND','Gallery not available.');
-    const repository=createGalleryRuntimeRepository({query:queryGalleryRuntime,userId:req.user.id,galleryId,photographerId});
+    const repository=createGalleryRuntimeRepository({query:queryGalleryRuntime,userId:req.user.id,galleryId,photographerId,kind,fileName:req.body.fileName?.trim?.()});
     storage=await openR2Storage();
     const service=createUploadReservationService({repository,storage,authorizeGallery,verifyContent:async({storage,ref,etag,size,type})=>{
+      if(kind==='video')return verifyGalleryVideo({storage,ref,etag,size,type});
       await prepareGalleryPhoto(storage,ref,{etag,size,contentType:type},p.business_name);return true;
     }});
     let data;
     if(action==='begin'){
-      if(!['image/jpeg','image/png','image/webp'].includes(req.body.type))fail('PHOTO_REQUIRED','Photo required.');
+      if(kind==='photo'&&!['image/jpeg','image/png','image/webp'].includes(req.body.type))fail('PHOTO_REQUIRED','Photo required.');
+      if(kind==='video'&&!['video/mp4','video/quicktime','video/webm'].includes(req.body.type))fail('VIDEO_REQUIRED','Video required.');
       data=await service.begin({photographerId,galleryId,operationKey:req.body.operationKey,size:req.body.size,type:req.body.type});
     }else if(action==='finalize'){
-      data=await finalizeGalleryPhoto({repository,storage,authorizeGallery,photographerId,galleryId,reservationId:req.params.reservationId,fileName:req.body.fileName,businessName:p.business_name});
+      data=kind==='video'?await service.finalize({photographerId,galleryId,reservationId:req.params.reservationId}):await finalizeGalleryPhoto({repository,storage,authorizeGallery,photographerId,galleryId,reservationId:req.params.reservationId,fileName:req.body.fileName,businessName:p.business_name});
     }else data=await service.cancel({photographerId,galleryId,reservationId:req.params.reservationId});
     return res.status(200).json({success:true,data});
   }catch(error){
@@ -68,3 +77,7 @@ function handler(action){return async(req,res)=>{
 export const beginR2PhotoUpload=handler('begin');
 export const finalizeR2PhotoUpload=handler('finalize');
 export const cancelR2PhotoUpload=handler('cancel');
+
+export const beginR2VideoUpload=handler('begin','video');
+export const finalizeR2VideoUpload=handler('finalize','video');
+export const cancelR2VideoUpload=handler('cancel','video');
