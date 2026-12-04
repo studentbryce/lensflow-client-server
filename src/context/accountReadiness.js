@@ -22,7 +22,8 @@ export function createReadinessCoordinator({publish,provision,schedule=(fn)=>set
    }catch(error){
     if(disposed||current!==generation)return;
     const code=error?.code;
-    const status=code==='ACCOUNT_VERIFICATION_REQUIRED'?'verification_required':
+    const status=code==='APPLICATION_SESSION_REQUIRED'?'password_signin_required':
+      code==='ACCOUNT_VERIFICATION_REQUIRED'?'verification_required':
       code==='ACCOUNT_SETUP_REQUIRED'||code==='PHOTOGRAPHER_UNAVAILABLE'?'setup_required':
       error?.status===401?'session_invalid':'unavailable';
     emit({...state,profile:null,status,error:code==='PHOTOGRAPHER_UNAVAILABLE'?'PHOTOGRAPHER_UNAVAILABLE':null});
@@ -42,7 +43,7 @@ export function createReadinessCoordinator({publish,provision,schedule=(fn)=>set
    if(event==='PASSWORD_RECOVERY'||(same&&state.status==='recovery')||recoveryStore?.matches(session)){
     invalidate();emit({session,profile:null,status:'recovery',error:null});return;
    }
-   if(same&&['ready','provisioning','setup_required','verification_required','unavailable','session_invalid'].includes(state.status)){
+   if(same&&['ready','provisioning','setup_required','verification_required','unavailable','session_invalid','password_signin_required'].includes(state.status)){
     // A token refresh during provisioning replaces the obsolete request.
     if((state.status==='provisioning'||state.status==='session_invalid')&&state.session.access_token!==session.access_token){start(session);return;}
     if(event==='USER_UPDATED'&&state.status==='verification_required'){start(session);return;}
