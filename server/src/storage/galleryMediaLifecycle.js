@@ -28,21 +28,24 @@ export async function deleteR2GalleryMedia({query,storage,userId,galleryId,media
   }
   return {deleted:true,media_id:mediaId};
 }
-export async function recoverR2GalleryReservation({query,storage,reservationId,apply=false,drained=false}){
+export async function recoverR2GalleryReservation({query,storage,reservationId,apply=false,drained=false,kind='reservation'}){
+  if(!['reservation','preview'].includes(kind))fail('INVALID_RECOVERY_ACTION','Invalid recovery type.');
+  const statement=kind==='preview'?'select subscriptions.gallery_preview_recovery_runtime($1::uuid,$2::text) as recovery':'select subscriptions.gallery_recovery_runtime($1::uuid,$2::text) as recovery';
+  const terminal=kind==='preview'?['committed','cancelled']:['completed','cancelled'];
   const call=async action=>{
-    const result=await query('select subscriptions.gallery_recovery_runtime($1::uuid,$2::text) as recovery',[reservationId,action]);
+    const result=await query(statement,[reservationId,action]);
     const row=result?.rows?.[0]?.recovery;
     if(!row||!Array.isArray(row.paths)||typeof row.eligible!=='boolean')
       fail('RESERVATION_RECOVERY_REQUIRED','Invalid recovery state.');
     return row;
   };
   const inspected=await call('inspect');
-  if(!apply||['completed','cancelled'].includes(inspected.state))return inspected;
+  if(!apply||terminal.includes(inspected.state))return inspected;
   if(!drained||!inspected.eligible)fail('RESERVATION_CLEANUP_UNVERIFIED','Stop and drain all writers before reconciliation.');
   const pending=await call('begin');
-  if(['completed','cancelled'].includes(pending.state))return pending;
+  if(terminal.includes(pending.state))return pending;
   await removeVerifiedGalleryObjects(storage,pending.paths);
   const completed=await call('complete');
-  if(!['completed','cancelled'].includes(completed.state))fail('RESERVATION_RECOVERY_REQUIRED','Recovery remains incomplete.');
+  if(!terminal.includes(completed.state))fail('RESERVATION_RECOVERY_REQUIRED','Recovery remains incomplete.');
   return completed;
 }
