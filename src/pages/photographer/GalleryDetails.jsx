@@ -26,7 +26,7 @@ import {
     BiX,
 } from "react-icons/bi";
 import { supabase } from "../../lib/supabaseClient";
-import { apiGetPhotographerGallery, apiUpdatePhotographerGallery, apiCreatePhotographerGalleryMedia, apiDeletePhotographerGalleryMedia, apiDeletePhotographerGallery } from "../../services/photographerGalleriesApi";
+import { apiGetPhotographerGallery, apiUpdatePhotographerGallery, apiCreatePhotographerGalleryMedia, apiDeletePhotographerGalleryMedia, apiDeletePhotographerGallery, apiUploadR2GalleryPhoto } from "../../services/photographerGalleriesApi";
 import { useAuth } from "../../context/authStore";
 import { apiGeneratePhotographerGalleryImagePreview } from "../../services/photographerGalleryPreviewApi";
 import { needsImagePreview } from "../../services/galleryPreviewWorkflow";
@@ -184,6 +184,7 @@ export default function GalleryDetails() {
     const fileInputRef = useRef(null);
 
     const [gallery, setGallery] = useState(null);
+    const [r2UploadsEnabled,setR2UploadsEnabled]=useState(false);
     const [client, setClient] = useState(null);
     const [booking, setBooking] = useState(null);
     const [media, setMedia] = useState([]);
@@ -279,6 +280,7 @@ export default function GalleryDetails() {
             const payload = await apiGetPhotographerGallery(gallery_id);
             setPhotographerId(payload.photographer_id);
             setGallery(payload.gallery);
+            setR2UploadsEnabled(payload.r2UploadsEnabled === true);
             setClient(payload.client || null);
             setBooking(payload.booking || null);
             const mediaData = payload.media;
@@ -486,6 +488,15 @@ export default function GalleryDetails() {
                 // ------------------------------------------------------
                 // Create unique storage path
                 // ------------------------------------------------------
+                if (r2UploadsEnabled) {
+                    if (!isPhoto) throw new Error('R2 video uploads are not enabled yet.');
+                    const result=await apiUploadR2GalleryPhoto(gallery.gallery_id,file);
+                    const refreshed=await apiGetPhotographerGallery(gallery.gallery_id);
+                    const item=refreshed.media?.find(m=>m.media_id===result.mediaId);
+                    if (!item) throw new Error('Photo saved; refresh the gallery to view it.');
+                    setMedia(current=>[item,...current.filter(m=>m.media_id!==item.media_id)]);
+                    continue;
+                }
                 const safeFileName =
                     sanitiseFileName(file.name);
 
