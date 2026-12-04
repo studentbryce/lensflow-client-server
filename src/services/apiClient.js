@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabaseClient';
+import { quotaMessage } from '../lib/subscriptionPresentation.js';
 
 /**
  * Shared React-to-Express client. The access token comes from Supabase Auth,
@@ -36,6 +37,10 @@ export async function apiFetch(path, options = {}) {
         const error = new Error(result?.error?.message ?? `API request failed (${response.status}).`);
         error.status = response.status;
         error.code = result?.error?.code;
+        if (error.code === 'SUBSCRIPTION_QUOTA_EXCEEDED') {
+            error.resource = result?.error?.resource;
+            error.message = quotaMessage(error.resource);
+        }
         throw error;
     }
 
