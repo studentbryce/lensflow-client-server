@@ -3,6 +3,7 @@
  * Database RLS enforces paid invoice + successful payment + published status. */
 import { findAuthenticatedClient } from './clientBookingService.js';
 import { clientDisplayAsset } from './clientMediaAccess.js';
+import { signAuthorizedGalleryAsset } from '../storage/galleryMediaDelivery.js';
 import { originalPathIsValid } from './mediaPreviewPaths.js';
 
 // Constants for UUID validation, pagination, and database field selection
@@ -10,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE_SIZE = 250;
 const GALLERY_FIELDS = 'gallery_id,photographer_id,client_id,booking_id,name,description,is_published,allow_downloads,created_at,updated_at';
 const BOOKING_FIELDS = 'booking_id,booking_date,start_time,end_time,location,status,total_amount';
-const MEDIA_FIELDS = 'media_id,gallery_id,photographer_id,file_name,storage_path,media_type,mime_type,file_size,thumbnail_path,is_downloadable,uploaded_at';
+const MEDIA_FIELDS = 'media_id,gallery_id,photographer_id,file_name,storage_path,media_type,mime_type,file_size,thumbnail_path,is_downloadable,uploaded_at,storage_provider';
 
 // Error class for client gallery-related errors
 export class ClientGalleryError extends Error {
@@ -46,11 +47,8 @@ async function readAll(queryBuilder, label) {
   return rows;
 }
 // Helper function to sign a preview URL for a media asset, returning null if unavailable
-async function signPreview(db, asset) {
-  if (!asset) return null;
-  const { data, error } = await db.storage.from('client-media').createSignedUrl(asset.path, asset.expiresIn);
-  if (error) return null; // Keep the gallery usable if a preview is unavailable.
-  return data?.signedUrl ?? null;
+async function signPreview(db, item, gallery) {
+  return signAuthorizedGalleryAsset(db,item,gallery,clientDisplayAsset(item,gallery));
 }
 // Helper function to find a gallery owned by the authenticated client, throwing errors for missing or inaccessible galleries
 async function ownedGallery(db, clientId, galleryId) {
@@ -94,7 +92,7 @@ export async function listClientGalleries(db, userId) {
   }
   const enriched = await Promise.all(galleries.map(async g => {
     const item = firstImage.get(g.gallery_id);
-    const url = item ? await signPreview(db, clientDisplayAsset(item, g)) : null;
+    const url = item ? await signPreview(db, item, g) : null;
     return { ...g, booking: bookingMap.get(g.booking_id) ?? null,
       thumbnail: url ? { url, mediaId: item.media_id, fileName: item.file_name } : null };
   }));
@@ -113,7 +111,7 @@ export async function getClientGallery(db, userId, galleryId) {
     .order('media_id', { ascending: true }), 'gallery media');
   const previews = await Promise.all(media.map(async item => ({
     ...item, storage_path: undefined, thumbnail_path: undefined,
-    previewUrl: await signPreview(db, clientDisplayAsset(item, gallery)),
+    previewUrl: await signPreview(db, item, gallery),
   })));
   return { gallery, booking, media: previews };
 }
@@ -126,7 +124,7 @@ export async function getClientGalleryDownload(db, userId, galleryId, mediaId) {
   if (!gallery.allow_downloads) {
     throw new ClientGalleryError(403, 'DOWNLOADS_DISABLED', 'Downloads are disabled for this gallery.');
   }
-  const item = await read(db.from('media').select('media_id,gallery_id,photographer_id,file_name,storage_path,is_downloadable')
+  const item = await read(db.from('media').select('media_id,gallery_id,photographer_id,file_name,storage_path,is_downloadable,storage_provider')
     .eq('gallery_id', gallery.gallery_id).eq('media_id', mediaId).maybeSingle(), 'media');
   if (!item) throw new ClientGalleryError(404, 'MEDIA_NOT_FOUND', 'Media not found.');
   if (item.is_downloadable !== true) {
@@ -136,7 +134,7 @@ export async function getClientGalleryDownload(db, userId, galleryId, mediaId) {
       !originalPathIsValid(item.storage_path, gallery.photographer_id, gallery.gallery_id)) {
     throw new ClientGalleryError(404, 'MEDIA_NOT_FOUND', 'Media file not found.');
   }
-  const { data, error } = await db.storage.from('client-media').createSignedUrl(item.storage_path, 60);
-  if (error || !data?.signedUrl) throw dbError('download link', error);
-  return { url: data.signedUrl, fileName: item.file_name };
+  const url = await signAuthorizedGalleryAsset(db,item,gallery,{path:item.storage_path,expiresIn:60});
+  if (!url) throw dbError('download link');
+  return { url, fileName: item.file_name };
 }
