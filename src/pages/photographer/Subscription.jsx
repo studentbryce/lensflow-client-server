@@ -16,7 +16,7 @@ const date=value=>value?new Date(value).toLocaleString('en-NZ',{dateStyle:'mediu
 export default function Subscription() {
   const {user,session}=useAuth();
   const token=session?.access_token;
-  const [code,setCode]=useState(()=>readPendingInvitation(window.sessionStorage,user?.email));
+  const [code,setCode]=useState(()=>{try{return readPendingInvitation(window.sessionStorage,user?.email);}catch{return '';}});
   const [snapshot,setSnapshot]=useState(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -45,7 +45,7 @@ export default function Subscription() {
       lock.current=true;setBusy(true);
       const result=await redeemSubscriptionInvitation(value,{accessToken:token});
       if(!['redeemed','already_redeemed'].includes(result?.data?.outcome))throw new Error('Unable to confirm redemption.');
-      clearPendingInvitation(window.sessionStorage);setCode('');
+      try{clearPendingInvitation(window.sessionStorage);}catch{/* storage unavailable */}setCode('');
       setNotice(result.data.outcome==='redeemed'?'Invitation redeemed. Your plan has been updated.':'This invitation has already been redeemed. Current plan details are shown below.');
       setRetry(n=>n+1);
     } catch(err){setError(err.message||'Unable to redeem invitation.');}
@@ -84,7 +84,7 @@ export default function Subscription() {
     {plan?.plan_code==='free'&&<section className="subscription-card"><h2>Redeem an invitation</h2><p>Have a complimentary or testing invitation? Apply it here. No payment card is required.</p>
       <form className="subscription-form" onSubmit={redeem}><label htmlFor="subscription-code">Invitation code</label><input id="subscription-code" type="password" autoComplete="off" spellCheck={false} maxLength={64} value={code} onChange={e=>setCode(e.target.value)} required disabled={busy}/>
         {error&&<p role="alert" className="subscription-error">{error}</p>}
-        <div className="subscription-actions"><button type="submit" className="primary-button" disabled={busy}>{busy?'Redeeming…':'Redeem invitation'}</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{clearPendingInvitation(window.sessionStorage);setCode('');setError('');}}>Clear code</button></div>
+        <div className="subscription-actions"><button type="submit" className="primary-button" disabled={busy}>{busy?'Redeeming…':'Redeem invitation'}</button><button type="button" className="secondary-button" disabled={busy} onClick={()=>{try{clearPendingInvitation(window.sessionStorage);}catch{/* storage unavailable */}setCode('');setError('');}}>Clear code</button></div>
       </form></section>}
     <section className="subscription-card"><h2>Compare plans</h2><p>Illustrative development plans and indicative NZD monthly prices. Paid checkout is not available yet; actual entitlements are shown above.</p>
       <div className="subscription-table-wrap"><table><thead><tr><th>Allowance</th>{plans.map(p=><th key={p[0]}>{p[0]}</th>)}</tr></thead><tbody>
