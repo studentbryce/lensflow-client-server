@@ -43,7 +43,7 @@ Priority is a production-impact assessment, not an assertion that every finding 
 
 | ID | Finding | Priority | Evidence / status | Proposed milestone |
 |---|---|---|---|---|
-| RLS-01 | Initial application role assignment is not restricted by profile INSERT ownership alone | High | Policy gap; fresh signup and provisioning not tested | V2.1 |
+| RLS-01 | Initial application role assignment is not restricted by profile INSERT ownership alone | High | Remediated in V2.1.2; verified in V2.1.3 (development scope; public email confirmation remains a release gate) | V2.1 |
 | RLS-02 | Client can directly modify own booking total | High | Runtime reproduced for both clients (2 probes); production blocker | V2.7 booking/API hardening |
 | RLS-03 | Photographer can directly change owned invoice status to paid | High | Runtime reproduced for both photographers (2 probes); production blocker | V2.4 |
 | RLS-04 | Media favourite insertion lacks referenced-media eligibility check | Medium | Policy review; actual media objects not tested | V2.3 |
@@ -104,3 +104,12 @@ Operator reported all 14 grouped Storage smoke scenarios passed, including actua
 ## V2.0 final status
 
 See [V2.0 closeout](../v2/V2_0_CLOSEOUT.md). All 11 findings remain open. Original counts and fingerprints are historical: subsequent intentional photographer email changes and the successful Stripe sandbox payment alter the fixture baseline. Do not rerun original fixture assertions without reviewing their expected state. No additional weakness reproductions or fresh regression/lint results are claimed.
+
+
+## V2.1.1–V2.1.3 development closeout — 4 December 2026
+
+RLS-01 is remediated for the tested initial application role-assignment boundary. Migration 20261204080606_v2_trusted_account_provisioning is applied and local/remote migration history matched (5/5). Original ordinary role requests are captured at Auth identity creation in a private table, not authorized from mutable metadata; confirmed identities provision through a zero-argument authenticated RPC, with atomic application records and per-identity locking. Direct authenticated identity-table INSERT grants and policies are removed. Existing roles and affiliations remain authoritative. Public signup intentionally permits either ordinary role; subscription entitlements are a separate V2.2 concern.
+
+Verification: operator reported 20/20 current onboarding service tests, 5/5 existing-account HTTP scenarios, 23/23 registration unit tests and 9/9 fresh-account integration scenarios passing, with clean lint. Independently executed 21 rollback-only database checks; hosted permission inspection confirmed denied direct INSERT, denied anonymous RPC and denied registration-intent reads. The fresh runner used administrator-created synthetic identities (including an unconfirmed identity), real password sign-ins and local Express; it verified metadata immutability, photographer eligibility, concurrent established-account retries and cleanup. All four temporary identities were removed; runner reported exact preservation of five application table snapshots. Independent post-run inspection confirmed four original trusted Auth identities, four profiles, two photographers, two clients, zero temporary identities/intents/published websites/media/Storage objects, three payments, zero pending payments and the successful Stripe test invoice remains paid. These are scoped verification results, not a fresh full regression count; earlier service tests superseded by the current RPC tests must not be double-counted.
+
+V2.1.1–V2.1.3 complete for development scope. Actual public signup email delivery, confirmation-link browser handling, resend delivery and recovery email verification are untested and remain EMAIL-007 release gates. Hosted settings are operator-reported; unconfirmed password sign-in rejection was verified by the runner. Leaked-password protection remains deferred to Pro upgrade. Other ten RLS findings remain open. Remaining account lifecycle, session/recovery restrictions, readiness gating, abuse controls and comprehensive preproduction testing are not closed by this remediation. Next: V2.1.4 centralized authentication and account readiness.
