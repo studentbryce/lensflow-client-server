@@ -2,6 +2,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   BiCalendar,
   BiCog,
+  BiCreditCard,
   BiCollection,
   BiGroup,
   BiHomeAlt,
@@ -172,6 +173,11 @@ function PhotographerSidebar({ isOpen, onClose }) {
         {/* Settings */}
         <div className="sidebar-section">
           <p className="sidebar-heading">SETTINGS</p>
+
+          <NavLink to="/photographer/subscription" className={navLinkClass}>
+            <BiCreditCard className="sidebar-link-icon" aria-hidden="true" />
+            Subscription
+          </NavLink>
 
           <NavLink
             to="/photographer/settings"
