@@ -3,7 +3,7 @@ import {originalPathIsValid,previewPathForMedia,isUuid} from '../services/mediaP
 // Call ONLY after an authorized, session-scoped gallery/media lookup.
 // Never accept an arbitrary path or provider from HTTP parameters.
 export async function signAuthorizedGalleryAsset(db,item,gallery,asset,{openStorage=openR2Storage}={}){
-  if(!asset||!item||!gallery||!isUuid(item.media_id)||item.gallery_id!==gallery.gallery_id||
+  if(!asset||!item||!gallery||!isUuid(item.media_id)||!isUuid(item.gallery_id)||!isUuid(item.photographer_id)||item.gallery_id!==gallery.gallery_id||
      item.photographer_id!==gallery.photographer_id)return null;
   const original=asset.path===item.storage_path&&originalPathIsValid(asset.path,item.photographer_id,item.gallery_id);
   const preview=item.media_type==='image'&&asset.path===item.thumbnail_path&&asset.path===previewPathForMedia(item.photographer_id,item.gallery_id,item.media_id);
