@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/authStore";
+import { readPendingInvitation } from "../../lib/subscriptionPresentation.js";
 import "./Login.css";
 import brandLogo from "../../assets/images/Lensflow_brand_logo-transparent.png";
 
@@ -33,7 +34,11 @@ export default function Login() {
       const { error: signInError } = await signIn(email, password);
       if (signInError) throw signInError;
 
-      navigate(from, {
+      let destination = from;
+      if (from === "/") {
+        try { if (readPendingInvitation(window.sessionStorage, email)) destination = "/photographer/subscription"; } catch { /* manual redemption remains available */ }
+      }
+      navigate(destination, {
         replace: true,
       });
     } catch (err) {
