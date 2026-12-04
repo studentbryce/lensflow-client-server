@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { BiShield, BiLogOut } from 'react-icons/bi';
+import brandLogo from '../../assets/images/Lensflow_brand_logo-transparent.png';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/authStore';
 import { supabase } from '../../lib/supabaseClient';
@@ -20,7 +22,7 @@ function LoginForm({signIn}) {
     catch{setError('Unable to sign in. Check your administrator credentials.');}
     finally{setPassword('');setBusy(false);lock.current=false;}
   }
-  return <form className="admin-form" onSubmit={submit}><h2>Administrator sign in</h2><label>Email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} disabled={busy}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} disabled={busy}/></label>{error&&<p role="alert">{error}</p>}<button disabled={busy} className="primary-button">{busy?'Signing in…':'Sign in'}</button><p>Access is by invitation from a trusted platform operator. No public administrator registration.</p><Link to="/login">Regular LensFlow sign in</Link></form>;
+  return <form className="admin-form" onSubmit={submit}><div><span className="admin-gate-icon"><BiShield aria-hidden="true" /></span><p className="page-eyebrow">Platform administration</p><h2>Administrator sign in</h2></div><label>Email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} disabled={busy}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} disabled={busy}/></label>{error&&<p role="alert">{error}</p>}<button disabled={busy} className="primary-button">{busy?'Signing in…':'Sign in'}</button><p>Access is by invitation from a trusted platform operator. No public administrator registration.</p><Link to="/login">Regular LensFlow sign in</Link></form>;
 }
 function MfaPanel({onVerified}) {
   const [factors,setFactors]=useState(null);
@@ -62,7 +64,7 @@ function MfaPanel({onVerified}) {
     if(error)throw error;
     setEnrollment(null);setSelected('');setCode('');setRetry(n=>n+1);
   });}
-  return <section className="admin-card"><h2>Authenticator verification</h2><p>Multi-factor authentication is required before opening the administrator workspace.</p>
+  return <section className="admin-card"><span className="admin-gate-icon"><BiShield aria-hidden="true" /></span><p className="page-eyebrow">Account security</p><h2>Authenticator verification</h2><p>Multi-factor authentication is required before opening the administrator workspace.</p>
     {factors===null&&<button className="secondary-button" onClick={()=>setRetry(n=>n+1)}>Retry factor lookup</button>}
     {factors?.length===0&&!enrollment&&<button className="primary-button" onClick={enroll} disabled={busy}>Set up authenticator</button>}
     {enrollment&&<><p>Add a time-based account in your authenticator app using this setup key. Keep this key private.</p><code className="admin-secret">{enrollment.secret}</code><button className="secondary-button" onClick={cancel} disabled={busy}>Cancel setup</button></>}
@@ -87,9 +89,9 @@ export default function AdminPortal(){
   async function logout(){try{const result=await signOut();if(result?.error)throw result.error;}catch{setLogoutError('Unable to sign out. Try again.');}}
   if(status==='recovery')return <Navigate to="/reset-password" replace/>;
   const access=current?administratorAccess(check?.identity,user?.id):'loading';
-  return <div className="admin-portal"><header className="admin-top"><div><strong>LensFlow</strong><span>Platform administration</span></div>{token&&<button className="secondary-button" onClick={logout}>Sign out</button>}</header>{logoutError&&<p role="alert">{logoutError}</p>}
-    {!token?(status==='initializing'?<p role="status">Checking session…</p>:<div className="admin-gate"><LoginForm signIn={signIn}/></div>):
-    access==='loading'?<p role="status">Checking administrator access…</p>:
+  return <div className="admin-portal"><header className="admin-top"><div className="admin-brand"><img src={brandLogo} alt="LensFlow" /><span>Platform administration</span></div>{token&&<button className="secondary-button" onClick={logout}><BiLogOut aria-hidden="true" /> Sign out</button>}</header>{logoutError&&<p role="alert">{logoutError}</p>}
+    {!token?(status==='initializing'?<div className="admin-gate"><section className="admin-card" role="status" aria-label="Checking session"><div className="admin-skeleton" /><div className="admin-skeleton" /></section></div>:<div className="admin-gate"><LoginForm signIn={signIn}/></div>):
+    access==='loading'?<div className="admin-gate"><section className="admin-card" role="status" aria-label="Checking administrator access"><div className="admin-skeleton" /><div className="admin-skeleton" /></section></div>:
     access==='denied'?<section className="admin-card admin-gate"><h2>Administrator access unavailable</h2><p role="alert">{check?.error||'This account is not authorised for platform administration.'}</p><button className="secondary-button" onClick={()=>setRetry(n=>n+1)}>Retry</button> <Link to="/">Return to LensFlow</Link></section>:
     access==='mfa'?<div className="admin-gate"><MfaPanel key={user.id} onVerified={()=>setRetry(n=>n+1)}/></div>:
     <AdminWorkspace key={user.id} token={token} email={user.email}/>}
