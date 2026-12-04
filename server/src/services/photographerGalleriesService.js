@@ -1,6 +1,7 @@
 import { BookingRequestError } from './bookingCreateService.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
 import {deleteR2GalleryMedia} from '../storage/galleryMediaLifecycle.js';
+import {r2GalleryVideosEnabled} from '../storage/galleryVideoValidation.js';
 import {openR2Storage} from '../storage/r2Storage.js';
 import {r2GalleryUploadsEnabled,queryGalleryLifecycle} from '../config/galleryRuntimeDb.js';
 import { signAuthorizedGalleryAsset } from '../storage/galleryMediaDelivery.js';
@@ -131,7 +132,7 @@ export async function getPhotographerGallery(db,userId,id) {
     signedUrl:await signAuthorizedGalleryAsset(db,item,gallery,{path:item.storage_path,expiresIn:60}),
     previewUrl:item.thumbnail_path?await signAuthorizedGalleryAsset(db,item,gallery,{path:item.thumbnail_path,expiresIn:300}):null
   }:item));
-  return {photographer_id:p.photographer_id,gallery,client,booking,media:enriched,...(r2GalleryUploadsEnabled()?{r2UploadsEnabled:true}:{})};
+  return {photographer_id:p.photographer_id,gallery,client,booking,media:enriched,...(r2GalleryUploadsEnabled()?{r2UploadsEnabled:true,r2VideosEnabled:r2GalleryVideosEnabled()}:{})};
 }
 
 // Helper function to validate a client ID, throwing a BookingRequestError if invalid
