@@ -22,7 +22,9 @@ export function createR2Adapter({client,commands,sign,config}){
     async put(ref,body,{type}={}){
       uploadBody(body,type);
       await send('PutObjectCommand',{...params(ref),Body:body,ContentType:type,ContentLength:body.byteLength,IfNoneMatch:'*'});
-      return head(ref);
+      const stored=await head(ref);
+      if(stored.size!==body.byteLength||stored.contentType!==type)fail('UNVERIFIED_METADATA','Stored object metadata does not match the upload.');
+      return stored;
     },
     async remove(ref){await send('DeleteObjectCommand',params(ref));},
     async copy(source,target,{sourceEtag}={}){
