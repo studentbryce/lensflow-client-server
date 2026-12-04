@@ -1,17 +1,8 @@
+import { sessionId } from './recoverySession.js';
 // Framework-independent account readiness coordinator. Only the current session
 // may publish a result. Auth event callbacks schedule work outside the Auth lock.
 export const initialReadiness = {session:null,profile:null,status:'initializing',error:null};
-// Session ID is only a correlation hint, never proof of identity or authorization.
-function sessionId(session) {
- try {
-  const part=session.access_token.split('.')[1];
-  if(!part)return null;
-  const base64=part.replace(/-/g,'+').replace(/_/g,'/');
-  const payload=JSON.parse(atob(base64));
-  return typeof payload.session_id==='string'&&payload.session_id?payload.session_id:null;
- }catch{return null;}
-}
-export function createReadinessCoordinator({publish,provision,schedule=(fn)=>setTimeout(fn,0),cancel=clearTimeout}){
+export function createReadinessCoordinator({publish,provision,schedule=(fn)=>setTimeout(fn,0),cancel=clearTimeout,recoveryStore=null}){
  let state={...initialReadiness}, generation=0, timer=null, controller=null, disposed=false;
  const emit=next=>{state=next;if(!disposed)publish(next);};
  function invalidate(){generation++;if(timer!==null){cancel(timer);timer=null;}controller?.abort();controller=null;}
@@ -41,13 +32,14 @@ export function createReadinessCoordinator({publish,provision,schedule=(fn)=>set
  return {
   accept(event,session){
    if(disposed)return;
-   if(!session?.user?.id||!session.access_token){invalidate();emit({session:null,profile:null,status:'signed_out',error:null});return;}
+   if(!session?.user?.id||!session.access_token){recoveryStore?.clear(state.session);invalidate();emit({session:null,profile:null,status:'signed_out',error:null});return;}
    const sameUser=state.session?.user?.id===session.user.id;
    const oldId=state.session?sessionId(state.session):null;
    const newId=sessionId(session);
    const same=sameUser&&(state.session.access_token===session.access_token||
      (oldId!==null&&oldId===newId));
-   if(event==='PASSWORD_RECOVERY'||(sameUser&&state.status==='recovery')){
+   if(event==='PASSWORD_RECOVERY')recoveryStore?.remember(session);
+   if(event==='PASSWORD_RECOVERY'||(sameUser&&state.status==='recovery')||recoveryStore?.matches(session)){
     invalidate();emit({session,profile:null,status:'recovery',error:null});return;
    }
    if(same&&['ready','provisioning','setup_required','verification_required','unavailable','session_invalid'].includes(state.status)){
