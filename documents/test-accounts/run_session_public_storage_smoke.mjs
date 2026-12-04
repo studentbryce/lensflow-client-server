@@ -162,23 +162,10 @@ try{
   await check(label+' anonymous public retrieval',async()=>publicBytes(bucket,path,png1));
   await check(label+' other photographer public retrieval',async()=>publicBytes(bucket,path,png1,tok(b)));
   await check(label+' client public retrieval',async()=>publicBytes(bucket,path,png1,tok(c)));
-  // Record existing portfolio SELECT gap as a compatibility finding, not an authorization pass.
-  if(bucket==='portfolio-media'){
-   stage=label+' portfolio SELECT compatibility';
-   const i=path.lastIndexOf('/');const r=await A.list(path.slice(0,i),{limit:100,search:'owner.png'});
-   if(r.error)denial(r);
-   if(r.error||!r.data.some(x=>x.name==='owner.png'))console.log('FINDING: PS.01 owner portfolio listing unavailable');
-   else console.log('OBSERVATION: PS.01 owner portfolio listing available');
-   const update=await A.update(path,png2,pngOpts);
-   if(update.error){denial(update);await publicBytes(bucket,path,png1);console.log('FINDING: PS.01 owner portfolio update denied');}
-   else{await publicBytes(bucket,path,png2);console.log('OBSERVATION: PS.01 owner portfolio update allowed');}
-   probes.push({bucket,path,expected:update.error?png1:png2,folder});
-  }else{
-   await check(label+' owner listing',async()=>listed(A,path,true));
-   await check(label+' owner replacement',async()=>ok(await A.update(path,png2,pngOpts),'Update'));
-   await check(label+' replacement bytes verified',async()=>publicBytes(bucket,path,png2));
-   probes.push({bucket,path,expected:png2,folder});
-  }
+  await check(label+' owner listing',async()=>listed(A,path,true));
+  await check(label+' owner replacement',async()=>ok(await A.update(path,png2,pngOpts),'Update'));
+  await check(label+' replacement bytes verified',async()=>publicBytes(bucket,path,png2));
+  probes.push({bucket,path,expected:png2,folder});
   const probe=probes.at(-1);
   for(const [name,jwt] of [['other photographer',tok(b)],['client',tok(c)],['anonymous',null]])await negativeWrites(label+' '+name,access(jwt,bucket),bucket,path,probe.expected);
   await check(label+' missing folder denied',async()=>denial(await upload(A,bucket,tenant+'/'+marker+'.png')));
@@ -219,7 +206,7 @@ try{
  stage='authenticated service visibility observation';
  const sr=await api(tok(b),'services?select=service_id&photographer_id=eq.'+pp);
  assert.equal(sr.status,200);assert.ok(Array.isArray(sr.data));assert.ok(sr.data.every(x=>x.service_id===service_id));
- console.log(sr.data.length?'OBSERVATION: PS.02 authenticated unrelated visitor sees active service':'FINDING: PS.02 authenticated unrelated visitor sees no public service');
+ console.log(sr.data.length?'OBSERVATION: PS.02 authenticated unrelated visitor sees active service':'OBSERVATION: PS.02 direct authenticated service query is hidden; public Express API uses anonymous access');
  await check('synthetic published hero publicly retrievable',async()=>publicBytes(bucket,path,png1));
  stage='unpublish disposable website';
  ok(await admin.from('photographer_profiles').update({published:false}).eq('photographer_id',pp),'Unpublish disposable profile');
@@ -227,20 +214,15 @@ try{
  await check('known public URL still retrievable after unpublishing',async()=>publicBytes(bucket,path,png1));
  for(const {bucket,path,expected,folder} of probes){
   const A=access(tok(a),bucket);
-  if(bucket==='portfolio-media'){
-   stage='portfolio owner delete compatibility';const r=await A.remove([path]);if(r.error)denial(r);
-   const i=path.lastIndexOf('/');const list=ok(await privileged(bucket).list(path.slice(0,i),{limit:100,search:'owner.png'}),'Admin list');
-   console.log(list.some(x=>x.name==='owner.png')?'FINDING: PS.01 owner portfolio deletion unavailable':'OBSERVATION: PS.01 owner portfolio deletion allowed');
-  }else{
-   // Keep one object per bucket for revocation checks; test deletion using a separate path.
-   const del=path.slice(0,path.lastIndexOf('/')+1)+'delete.png';
-   await check(folder+' owner deletion',async()=>{ok(await upload(A,bucket,del),'Upload delete probe');ok(await A.remove([del]),'Delete');await listed(privileged(bucket),del,false);});
-  }
+  // Keep the original object for revocation checks; delete a separate probe.
+  const del=path.slice(0,path.lastIndexOf('/')+1)+'delete.png';
+  await check(folder+' owner deletion',async()=>{ok(await upload(A,bucket,del),'Upload delete probe');ok(await A.remove([del]),'Delete');await listed(privileged(bucket),del,false);});
+
  }
  const fresh=ok(await a.c.auth.refreshSession(),'Password refresh').session;
  assert.equal(claims(fresh,user.id).session_id,a.evidence.session_id);
  await check('owner local sign-out',async()=>ok(await a.c.auth.signOut({scope:'local'}),'Sign-out'));
- for(const {bucket,path,expected,folder} of probes.filter(x=>x.bucket!=='portfolio-media')){
+ for(const {bucket,path,expected,folder} of probes){
   await negativeWrites(folder+' revoked password',access(fresh.access_token,bucket),bucket,path,expected);
   await check(folder+' public retrieval after revocation',async()=>publicBytes(bucket,path,expected));
  }
