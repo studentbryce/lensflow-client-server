@@ -61,6 +61,17 @@ export function AuthProvider({ children }) {
       }
       return supabase.auth.updateUser({ password });
     },
+    signOutRecovery: async () => {
+      if (status !== 'recovery' || !sessionId(session)) {
+        return { error: new Error('A recovery session is required.') };
+      }
+      const { data, error } = await supabase.auth.getSession();
+      if (error || data?.session?.user?.id !== session.user.id ||
+          sessionId(data.session) !== sessionId(session)) {
+        return { error: new Error('The recovery session has changed.') };
+      }
+      return supabase.auth.signOut({ scope: 'global' });
+    },
     signOut: () => supabase.auth.signOut(),
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
