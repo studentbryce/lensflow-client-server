@@ -41,15 +41,6 @@ async function inventory(){
  assert.ok(users.every(u=>u.app_metadata?.lensflow_test_fixture===true));
  return users;
 }
-async function api(token,path,method='GET',body){
- const headers={apikey:pub,Accept:'application/json',Prefer:'return=representation'};
- if(token)headers.Authorization='Bearer '+token;
- if(body!==undefined)headers['Content-Type']='application/json';
- const r=await fetch(URL+'/rest/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
- const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null;}catch{/* Non-JSON responses retain the null fallback. */}
- return {status:r.status,data};
-}
-const rpc=(token,name,args={})=>api(token,'rpc/'+name,'POST',args);
 async function signIn(f,user){
  const c=make(pub);clients.push(c);
  const password=fixturePassword(f[0]);
