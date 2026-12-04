@@ -5,6 +5,7 @@ import LoadingScreen from './LoadingScreen';
 import '../pages/public/Login.css';
 
 const messages = {
+  password_signin_required: ['Password sign-in required', 'Sign out of this session and sign in with your password to access LensFlow. If you have just confirmed your email, your account setup will continue after signing in.'],
   verification_required: ['Verify your email', 'Confirm your email address, then retry account setup.'],
   setup_required: ['Account setup required', 'Your LensFlow account is not ready yet. Retry setup or contact support if the problem persists.'],
   unavailable: ['Account temporarily unavailable', 'LensFlow could not check your account. Please try again.'],
@@ -33,7 +34,7 @@ export default function AccountReadiness() {
       <div className="login-heading"><p className="login-eyebrow">Account access</p><h1>{heading}</h1><p role="status">{accountError==='PHOTOGRAPHER_UNAVAILABLE'?'Your selected photographer is not currently accepting new client accounts. Retry when they are available.':description}</p></div>
       {error&&<p className="login-error" role="alert">{error}</p>}
       <div className="login-form">
-        <button type="button" className="login-submit" disabled={busy} onClick={retryAccount}>Retry account setup</button>
+        {status!=='password_signin_required' && <button type="button" className="login-submit" disabled={busy} onClick={retryAccount}>Retry account setup</button>}
         <button type="button" className="login-back" disabled={busy} onClick={logout}>{busy?'Signing out…':'Sign out'}</button>
         <Link to="/forgot-password">Need help signing in?</Link>
       </div>
