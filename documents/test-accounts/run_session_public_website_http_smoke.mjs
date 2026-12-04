@@ -26,7 +26,7 @@ const disposableUsers=[];
 const cleanup = [];
 const run = randomUUID();
 let passed=0, failed=false, stage='preflight';
-function ok(r,label){if(r.error)throw new Error(label);return r.data;}
+function ok(r,label){if(r.error){const code=String(r.error.code??r.error.status??'unknown');console.error('Operation failed: '+label+'; code='+(/^[A-Za-z0-9_-]{1,80}$/.test(code)?code:'unknown'));throw new Error(label);}return r.data;}
 async function check(label,fn){stage=label;await fn();passed++;console.log('PASS: '+label);}
 function claims(session,id){
  assert.equal(session?.user?.id,id);
@@ -87,7 +87,7 @@ function keys(obj,expected){
 function success(r){assert.equal(r.status,200);keys(r.body,'success,data');assert.equal(r.body.success,true);return r.body.data;}
 function error(r,status,code){assert.equal(r.status,status);keys(r.body,'success,error');assert.equal(r.body.success,false);keys(r.body.error,'code,message');assert.equal(r.body.error.code,code);}
 async function insert(table,key,row){
- cleanup.push({table,key,id:row[key]});ok(await admin.from(table).insert(row),'Insert '+table);
+ stage='insert disposable '+table;cleanup.push({table,key,id:row[key]});ok(await admin.from(table).insert(row),'Insert '+table);
 }
 async function snapshot(){
  const out={};
@@ -98,10 +98,10 @@ async function snapshot(){
 }
 async function createPhotographer(){
  const email=marker+'@example.com',password='Aa1!'+randomBytes(24).toString('base64url');
- const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{lensflow_public_http_probe:run}}),'Create synthetic identity').user;
+ stage='create disposable Auth identity';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{lensflow_public_http_probe:run}}),'Create synthetic identity').user;
  assert.ok(u?.id&&!fixtures.some(f=>f[1]===u.id));
  disposableUsers.push({id:u.id,email});
- assert.equal(u.email,email);assert.equal(u.app_metadata?.lensflow_public_probe,run);
+ stage='verify disposable Auth identity marker';assert.equal(u.email,email);assert.equal(u.app_metadata?.lensflow_public_http_probe,run);
  await insert('profiles','user_id',{user_id:u.id,email,role:'photographer',first_name:'Synthetic',last_name:'Probe'});
  const photographer_id=randomUUID();
  await insert('photographer_profiles','photographer_id',{photographer_id,user_id:u.id,email,business_name:'Synthetic Website Probe',slug:marker,published:true});
@@ -170,7 +170,7 @@ try{
  await check('unpublished website returns 404',async()=>error(await request(site),404,'WEBSITE_NOT_FOUND'));
  await check('unpublished website with bearer returns 404',async()=>error(await request(site,fresh.access_token),404,'WEBSITE_NOT_FOUND'));
  await check('unpublished directory empty',async()=>assert.deepEqual(success(await request('/public/photographers')),[]));
-}catch{failed=true;console.error('FAIL: '+stage+'; cleanup follows.');}
+}catch(error){failed=true;console.error('FAIL: '+stage+'; '+(error instanceof assert.AssertionError?'assertion failed':'operation failed')+'; cleanup follows.');}
 finally{
  for(const item of cleanup.reverse()){
   try{ok(await admin.from(item.table).delete().eq(item.key,item.id),'Cleanup');assert.equal(ok(await admin.from(item.table).select(item.key).eq(item.key,item.id),'Verify cleanup').length,0);}
