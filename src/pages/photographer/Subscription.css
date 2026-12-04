@@ -1,29 +1,339 @@
-.subscription-page{width:100%;max-width:1200px;margin:0 auto;padding:8px 0 60px;color:var(--text-h)}
-.subscription-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
-.subscription-heading h1{font-family:var(--font-heading);font-size:clamp(30px,4vw,42px);font-weight:500;margin:0}
-.subscription-page p{color:var(--text);margin:8px 0;line-height:1.5}
-.subscription-card{background:var(--color-surface);border:1px solid var(--border);border-radius:12px;padding:24px;margin:0 0 20px;box-shadow:var(--shadow)}
-.subscription-card h2{margin:0 0 12px;font-family:var(--font-heading);font-size:24px;font-weight:500}
-.subscription-current{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
-.subscription-current h2{font-size:36px;color:var(--accent)}
-.subscription-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.subscription-metric{border:1px solid var(--border);border-radius:8px;padding:16px;min-width:0}
-.subscription-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.subscription-line h3{margin:0;font-size:14px;font-weight:600}
-.subscription-status{font-size:12px;font-weight:600;color:var(--text)}
-.subscription-status.at_limit,.subscription-status.over_limit,.subscription-error{color:#a33030}
-.subscription-status.approaching_limit{color:#8c5e16}
-.subscription-metric progress{display:block;width:100%;height:10px;accent-color:var(--accent)}
-.subscription-metric progress.at_limit,.subscription-metric progress.over_limit{accent-color:#a33030}
-.subscription-metric progress.approaching_limit{accent-color:#8c5e16}
-.subscription-form{display:grid;gap:12px;max-width:560px}
-.subscription-form input{width:100%;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text-h)}
-.subscription-actions{display:flex;gap:10px;flex-wrap:wrap}
-.subscription-notice{padding:14px;border:1px solid var(--border);border-radius:8px;background:var(--accent-bg)}
-.subscription-table-wrap{overflow-x:auto}
-.subscription-table-wrap table{width:100%;min-width:540px;border-collapse:collapse;font-size:14px}
-.subscription-table-wrap th,.subscription-table-wrap td{padding:12px;text-align:left;border-bottom:1px solid var(--border)}
-.subscription-skeleton{height:32px;background:var(--accent-bg);border-radius:8px;margin:16px 0;animation:subscription-pulse 1.5s ease-in-out infinite}
-@keyframes subscription-pulse{50%{opacity:.45}}
-@media(prefers-reduced-motion:reduce){.subscription-skeleton{animation:none}}
-@media(max-width:650px){.subscription-grid{grid-template-columns:1fr}.subscription-card{padding:16px}}
+/* ============================================================
+   LENSFLOW — PHOTOGRAPHER SUBSCRIPTION
+   Uses the shared design system and Settings page conventions.
+   ============================================================ */
+
+.subscription-page {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 0 60px;
+  color: var(--color-text);
+}
+
+.subscription-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-bottom: 34px;
+}
+
+.subscription-heading h1 {
+  margin: 0 0 10px;
+  font: 500 42px/1.2 var(--font-heading);
+  letter-spacing: -1px;
+}
+
+.subscription-page .page-eyebrow {
+  margin: 0 0 7px;
+  color: var(--color-accent-dark);
+  font: 700 .72rem var(--font-navigation);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.subscription-heading .page-description {
+  max-width: 650px;
+  margin: 12px 0 0;
+  font: 1.25rem/1.45 var(--font-body);
+}
+
+.subscription-card {
+  min-width: 0;
+  padding: 26px 30px;
+  margin: 0 0 20px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--border-radius-medium);
+  box-shadow: var(--shadow-small);
+}
+
+.subscription-card h2 {
+  margin: 0 0 8px;
+  font: 500 26px/1.25 var(--font-heading);
+}
+
+.subscription-card > p {
+  margin: 0 0 18px;
+  font: 17px/1.5 var(--font-body);
+}
+
+.subscription-current {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+  border-top: 3px solid var(--color-accent);
+}
+
+.subscription-plan-identity {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.subscription-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--color-accent-light);
+  color: var(--color-accent-dark);
+  font-size: 25px;
+}
+
+.subscription-current h2 {
+  font-size: 36px;
+  color: var(--color-heading);
+}
+
+.subscription-current p {
+  font: 17px/1.5 var(--font-body);
+}
+
+.subscription-billing {
+  padding-left: 24px;
+  border-left: 1px solid var(--color-border-light);
+}
+
+.subscription-billing strong {
+  display: block;
+  color: var(--color-heading);
+  font: 600 13px/1.5 var(--font-navigation);
+}
+
+.subscription-current > p[role="status"] {
+  flex: 1 0 100%;
+  padding: 12px 16px;
+  margin: 0;
+  background: var(--color-surface-soft);
+  border-radius: var(--border-radius-small);
+}
+
+.subscription-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.subscription-metric {
+  min-width: 0;
+  padding: 18px 20px;
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--border-radius-medium);
+}
+
+.subscription-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.subscription-line h3 {
+  font: 600 11px/1.5 var(--font-navigation);
+  letter-spacing: .7px;
+  text-transform: uppercase;
+}
+
+.subscription-status,
+.subscription-feature-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--color-accent-light);
+  color: var(--color-accent-dark);
+  font: 700 9px/1.4 var(--font-navigation);
+  letter-spacing: .4px;
+  text-transform: uppercase;
+}
+
+.subscription-status.available,
+.subscription-feature-status.included {
+  background: rgba(101, 125, 105, .12);
+  color: var(--color-success);
+}
+
+.subscription-status.approaching_limit {
+  background: rgba(162, 125, 77, .15);
+  color: #79572c;
+}
+
+.subscription-status.at_limit,
+.subscription-status.over_limit {
+  background: rgba(154, 98, 93, .12);
+  color: #85433e;
+}
+
+.subscription-status.unknown,
+.subscription-feature-status.excluded {
+  background: var(--color-border-light);
+  color: var(--color-text);
+}
+
+.subscription-metric .subscription-amount {
+  margin: 12px 0;
+  font: 13px/1.4 var(--font-navigation);
+  font-variant-numeric: tabular-nums;
+}
+
+.subscription-amount strong {
+  color: var(--color-heading);
+  font: 500 26px/1.3 var(--font-heading);
+}
+
+.subscription-metric p:not(.subscription-amount),
+.subscription-metric small {
+  display: block;
+  margin: 8px 0 0;
+  color: var(--color-text);
+  font: 12px/1.5 var(--font-navigation);
+}
+
+.subscription-metric progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-border);
+  accent-color: var(--color-success);
+  --usage-color: var(--color-success);
+}
+
+.subscription-metric progress::-webkit-progress-bar { background: var(--color-border); }
+.subscription-metric progress::-webkit-progress-value { background: var(--usage-color); border-radius: 999px; }
+.subscription-metric progress::-moz-progress-bar { background: var(--usage-color); border-radius: 999px; }
+.subscription-metric progress.approaching_limit { --usage-color: var(--color-warning); accent-color: var(--color-warning); }
+.subscription-metric progress.at_limit,
+.subscription-metric progress.over_limit { --usage-color: var(--color-danger); accent-color: var(--color-danger); }
+
+.subscription-features {
+  gap: 0 24px;
+}
+
+.subscription-features .subscription-line {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border-light);
+  font: 13px/1.5 var(--font-navigation);
+}
+
+.subscription-form {
+  display: grid;
+  gap: 12px;
+  max-width: 600px;
+}
+
+.subscription-form label {
+  font: 700 11px/1.4 var(--font-navigation);
+  letter-spacing: .7px;
+  text-transform: uppercase;
+}
+
+.subscription-form input {
+  width: 100%;
+  min-height: 47px;
+  background: var(--color-surface);
+  border-radius: var(--border-radius-small);
+}
+
+.subscription-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.subscription-page .primary-button,
+.subscription-page .secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  margin: 0;
+  border-radius: var(--border-radius-small);
+  font: 700 11px/1.4 var(--font-navigation);
+  letter-spacing: .7px;
+  text-transform: uppercase;
+  white-space: normal;
+}
+
+.subscription-page .primary-button {
+  background: var(--color-accent-dark);
+  border: 1px solid var(--color-accent-dark);
+  color: white;
+}
+
+.subscription-page .secondary-button {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-heading);
+}
+
+.subscription-page .secondary-button:hover:not(:disabled) {
+  background: var(--color-accent-light);
+  border-color: var(--color-accent);
+  color: var(--color-accent-dark);
+}
+
+.subscription-page button:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+
+.subscription-notice,
+.subscription-error {
+  padding: 12px 14px;
+  margin: 0 0 20px;
+  border: 1px solid rgba(101, 125, 105, .25);
+  border-radius: var(--border-radius-small);
+  background: rgba(101, 125, 105, .08);
+  color: #42654a;
+  font: 13px/1.5 var(--font-navigation);
+}
+
+.subscription-error {
+  margin: 0;
+  border-color: rgba(154, 98, 93, .25);
+  background: rgba(154, 98, 93, .08);
+  color: #85433e;
+}
+
+.subscription-table-wrap { overflow-x: auto; margin-top: 18px; }
+.subscription-table-wrap table { width: 100%; min-width: 580px; border-collapse: collapse; font: 13px/1.5 var(--font-navigation); }
+.subscription-table-wrap th,
+.subscription-table-wrap td { padding: 14px 12px; text-align: right; border-bottom: 1px solid var(--color-border-light); }
+.subscription-table-wrap th:first-child { text-align: left; }
+.subscription-table-wrap thead th { background: var(--color-surface-soft); color: var(--color-heading); font-weight: 700; }
+.subscription-table-wrap tbody th { font-weight: 600; }
+.subscription-table-wrap .is-current { background: var(--color-accent-soft); color: var(--color-accent-dark); }
+.subscription-table-wrap thead small { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .5px; }
+
+.subscription-skeleton {
+  height: 32px;
+  margin: 16px 0;
+  border-radius: var(--border-radius-small);
+  background: var(--color-border-light);
+  animation: subscription-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes subscription-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .subscription-skeleton { animation: none; } }
+@media (max-width: 900px) { .subscription-heading h1 { font-size: 36px; } }
+@media (max-width: 650px) {
+  .subscription-heading h1 { font-size: 32px; }
+  .subscription-grid { grid-template-columns: 1fr; }
+  .subscription-card { padding: 18px; }
+  .subscription-billing { padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--color-border-light); width: 100%; }
+  .subscription-metric { padding: 16px; }
+}
