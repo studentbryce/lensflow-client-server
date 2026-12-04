@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { apiFetch } from '../services/apiClient';
 import { AuthContext } from './authStore';
+import { createRecoveryStore, sessionId } from './recoverySession.js';
+import { passwordValidationError } from '../lib/passwordPolicy.js';
 import { createReadinessCoordinator, initialReadiness } from './accountReadiness';
 
 export function AuthProvider({ children }) {
@@ -10,6 +12,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const current = createReadinessCoordinator({
       publish: setAccount,
+      recoveryStore: createRecoveryStore({
+        getItem: key => window.localStorage.getItem(key),
+        setItem: (key, value) => window.localStorage.setItem(key, value),
+        removeItem: key => window.localStorage.removeItem(key),
+      }),
       provision: async (session, signal) => {
         const result = await apiFetch('/api/auth/signin-signup', {
           method: 'POST', accessToken: session.access_token, signal,
@@ -42,7 +49,18 @@ export function AuthProvider({ children }) {
     requestPasswordReset: email => supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
     }),
-    updatePassword: password => supabase.auth.updateUser({ password }),
+    updatePassword: async password => {
+      const validation = passwordValidationError(password);
+      if (validation || status !== 'recovery' || !sessionId(session)) {
+        return { error: new Error(validation || 'A recovery session is required.') };
+      }
+      const { data, error } = await supabase.auth.getSession();
+      if (error || data?.session?.user?.id !== session.user.id ||
+          sessionId(data.session) !== sessionId(session)) {
+        return { error: new Error('The recovery session has changed.') };
+      }
+      return supabase.auth.updateUser({ password });
+    },
     signOut: () => supabase.auth.signOut(),
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
