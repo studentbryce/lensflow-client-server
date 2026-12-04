@@ -19,6 +19,7 @@ import {
     BiLockAlt,
     BiMap,
     BiPlay,
+    BiRefresh,
     BiTimeFive,
     BiTrash,
     BiUpload,
@@ -714,8 +715,7 @@ export default function GalleryDetails() {
             setError("");
             setSuccess("");
 
-            // Express verifies ownership and removes registered Storage files
-            // before deleting the media record.
+            // Express verifies ownership and coordinates provider-specific deletion.
             await apiDeletePhotographerGalleryMedia(gallery_id, mediaItem.media_id);
 
             setMedia((currentMedia) =>
@@ -1076,6 +1076,11 @@ export default function GalleryDetails() {
                         </div>
 
                         <div className="photographer-gallery-media-actions">
+                            {media.some(item=>item.storage_provider==='r2') && (
+                                <button type="button" className="gallery-details-button secondary" disabled={uploading || deletingGallery || Boolean(deletingMediaId)} onClick={()=>{setSelectedMedia(null);void loadGallery();}}>
+                                    <BiRefresh aria-hidden="true" /> Refresh media
+                                </button>
+                            )}
                             <div className="gallery-details-media-summary">
                                 <span>{photoCount} photos</span>
                                 <span>{videoCount} videos</span>
@@ -1353,6 +1358,9 @@ export default function GalleryDetails() {
                                 <BiTrash aria-hidden="true" />
                             </button>
 
+                            {selectedMedia.storage_provider==='r2' && (
+                                <button type="button" className="gallery-lightbox-button" title="Refresh media" aria-label="Refresh media" disabled={uploading || deletingGallery || Boolean(deletingMediaId)} onClick={()=>{setSelectedMedia(null);void loadGallery();}}><BiRefresh aria-hidden="true" /></button>
+                            )}
                             <button
                                 type="button"
                                 className="gallery-lightbox-button"
