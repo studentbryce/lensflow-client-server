@@ -254,6 +254,23 @@ Historical expected recovery baseline: 24 tables, 75 public RLS policies, three 
 
 DR-001–005 (P1): fresh installation, storage replay, Auth/data recovery, media backup and recovery objectives. Provisional commercial targets: database RPO ≤1 hour and core service RTO ≤4 hours, subject to paid capabilities and measured restore drills. Maintain offsite/encrypted backups, retention and restore verification; reconcile external payment state after database restore. Document incident ownership, alerts, containment, credential rotation, rollback, communications and recovery. Verify New Zealand privacy, tax/record retention, terms, data export/deletion, consent and hosting obligations with appropriate current guidance before launch.
 
+### 12.1 Deferred commercial email infrastructure — V2.9
+
+**Decision (4 December 2026):** The operator will register a LensFlow domain before commercial production. Do not purchase a domain, upgrade Supabase, or configure paid email infrastructure solely for V2.1 development. Retain hosted V2 default SMTP and email confirmation; do not weaken authentication to facilitate tests. Resend is the preferred candidate, subject to reassessment of provider pricing, limits, privacy and deliverability before deployment. Administrator-confirmed synthetic identities can verify provisioning and genuine authenticated sessions, but do not establish public signup, confirmation-link delivery, resend, or password-recovery email success. Limited default-SMTP testing with authorized recipients remains possible. 
+
+| ID | Deferred requirement | Milestone | Status |
+|---|---|---|---|
+| EMAIL-001 | Register and control LensFlow commercial domain; choose a dedicated sending subdomain | V2.9 | Open |
+| EMAIL-002 | Select transactional provider and verify sending domain; configure SPF, DKIM and DMARC, alignment and delivery monitoring | V2.9 | Open |
+| EMAIL-003 | Configure Supabase custom SMTP with scoped credentials stored only in protected provider configuration; separate development and production credentials; verify rate limits and rotation | V2.9 | Open |
+| EMAIL-004 | Create branded authentication templates for confirmation, invitation, email change, password recovery and reauthentication; preserve secure token handling and trusted redirect destinations | V2.9 | Open |
+| EMAIL-005 | Enable and verify appropriate security notifications: password/email/phone changes, sign-in method linked/removed, MFA added/removed | V2.9 | Open |
+| EMAIL-006 | Implement separate business transactional email integration for bookings, invoices, payments and galleries; enforce tenant authorization, idempotency, retries, bounce/suppression handling and privacy-safe logs | V2.9 | Open |
+| EMAIL-007 | Verify real public signup confirmation, resend, password recovery, email change and security notifications; check expired/reused links, recipient isolation and production redirect allowlist | V2.9 / V2.10 release gate | Open |
+| AUTH-PRO-001 | Enable leaked-password protection after Supabase Pro upgrade (current Free plan rejects activation); verify configuration and compromised-password rejection | V2.9 / V2.10 release gate | Open |
+
+Operator reported hosted Auth configuration aligned (email confirmation, 12-character minimum password, secure email/password change, new registrations enabled, anonymous sign-ins and manual linking disabled, localhost:5173 site URL and localhost:5173/** development redirect). Leaked-password protection remains disabled due to plan restriction. Custom SMTP remains unconfigured. These settings are operator-reported, not independently verified through the connector. V2.1.3 registration tests: 23/23 passed; lint passed after correction. Fresh account provisioning tests and real email delivery remain outstanding. The production email release gate must remain open until end-to-end verification; never commit SMTP credentials, API keys or confirmation tokens.
+
 ## 13. Acceptance test matrix (proposed, not executed)
 
 All tests involving mutation, adversarial inputs or payment events must use isolated synthetic V2 fixtures. Preserve historical V1 tests and add negative, concurrent and recovery cases.
@@ -288,7 +305,7 @@ All tests involving mutation, adversarial inputs or payment events must use isol
 | V2.6 | Stripe Billing paid subscriptions, lifecycle, billing portal and verified entitlement changes |
 | V2.7 | Remaining API/database security, website publishing, messaging and account lifecycle |
 | V2.8 | Performance: pagination, query/index analysis, code splitting, heavy dependency deferral and media processing |
-| V2.9 | Observability, disaster recovery, commercial hosting, compliance and operational readiness |
+| V2.9 | Observability, disaster recovery, commercial hosting, compliance, domain and transactional email infrastructure, leaked-password protection and operational readiness |
 | V2.10 | Pilot with controlled users, acceptance/security tests, release approval and versioned production deployment |
 
 Critical fixes are prerequisites throughout, not deferred to V2.7. Complete entitlement foundation before R2; complete secure customer-payment workflow before commercial Stripe Billing launch. No live payments until verified release gates are met.
@@ -305,6 +322,7 @@ Critical fixes are prerequisites throughout, not deferred to V2.7. Complete enti
 - [ ] Complete frontend XSS/user-generated-content review, media preview/regeneration controllers, notification services and account lifecycle review.
 - [ ] Re-run all historical tests and execute negative/concurrency/security tests on isolated V2.
 - [ ] Finalise commercial plan pricing, quotas, grace/retention rules, operating costs and legal/privacy requirements.
+- [ ] Complete EMAIL-001–007 and AUTH-PRO-001 (section 12.1) before commercial release; retain separate evidence for actual email delivery and synthetic provisioning tests.
 - [ ] Create private, version-controlled remediation evidence and detailed test results for each finding.
 
 ## 16. Documentation and change control
