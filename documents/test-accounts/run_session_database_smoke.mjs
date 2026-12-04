@@ -19,6 +19,8 @@ const fixtures = [
  ['CLIENT_A','2cb4fcb6-92e6-4ef9-be2f-29556bf70808','client','c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc'],
  ['CLIENT_B','372518b6-6e4b-4444-8ef4-7795edc00fbc','client','14d412f6-f636-4d99-890b-17c039a2fde6'],
 ];
+// Existing V2 fixture setup uses TEST_ACCOUNT_PASSWORD; per-account values override it.
+const fixturePassword = name => process.env['LENSFLOW_TEST_'+name+'_PASSWORD'] || process.env.TEST_ACCOUNT_PASSWORD;
 const clients = [];
 const probes = new Map();
 const run = randomUUID();
@@ -55,7 +57,7 @@ const rpc=(token,name,args={})=>api(token,'rpc/'+name,'POST',args);
 function busy(token,id){return rpc(token,'get_booking_busy_times',{p_photographer_id:id,p_date:'2099-01-02'});}
 async function signIn(f,user){
  const c=make(pub);clients.push(c);
- const password=process.env['LENSFLOW_TEST_'+f[0]+'_PASSWORD'];
+ const password=fixturePassword(f[0]);
  const session=ok(await c.auth.signInWithPassword({email:user.email,password}),'Password sign-in').session;
  const evidence=claims(session,f[1]);assert.ok(evidence.amr?.some(x=>x.method==='password'));
  return {c,session,evidence};
@@ -80,8 +82,11 @@ async function denied(token,id,probe,tenant,label){
  await check(label+' booking RPC denied',async()=>rpcDenied(await busy(token,tenant)));
 }
 try{
+ stage='trusted fixture inventory';
  const users=await inventory();
- for(const f of fixtures)assert.ok(process.env['LENSFLOW_TEST_'+f[0]+'_PASSWORD'],'Missing fixture password: '+f[0]);
+ stage='fixture password configuration';
+ const missing=fixtures.filter(f=>!fixturePassword(f[0])).map(f=>f[0]);
+ if(missing.length){console.error('Missing password configuration for: '+missing.join(', ')+'; set TEST_ACCOUNT_PASSWORD or the corresponding LENSFLOW_TEST_<ACCOUNT>_PASSWORD variables.');throw new Error('Missing fixture password configuration');}
  const sessions=[];
  for(const f of fixtures){
   stage=f[0]+' password sign-in';
