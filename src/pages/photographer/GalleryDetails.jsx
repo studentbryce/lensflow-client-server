@@ -216,6 +216,7 @@ export default function GalleryDetails() {
 
         const mediaWithUrls = await Promise.all(
             mediaItems.map(async (mediaItem) => {
+                if (mediaItem.storage_provider === 'r2') return { ...mediaItem, signedUrl: mediaItem.signedUrl || null, previewUrl: mediaItem.previewUrl || null };
                 if (!mediaItem.storage_path) {
                     return {
                         ...mediaItem,
