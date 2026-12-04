@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	BiBell,
 	BiCog,
+	BiCreditCard,
 	BiLogOut,
 	BiUser,
 } from "react-icons/bi";
@@ -294,6 +295,7 @@ function Header() {
 								{isPhotographer ? <BiCog aria-hidden="true" /> : <BiUser aria-hidden="true" />}
 								{isPhotographer ? "Settings" : "My Profile"}
 							</Link>
+							{isPhotographer && <Link to="/photographer/subscription" className="top-header-profile-menu-item" onClick={() => setIsProfileMenuOpen(false)}><BiCreditCard aria-hidden="true" /> Subscription</Link>}
 							<div className="top-header-profile-menu-divider" />
 							<button type="button" className="top-header-profile-menu-item top-header-profile-menu-logout" onClick={handleLogout} disabled={isSigningOut}>
 								<BiLogOut aria-hidden="true" /> {isSigningOut ? "Signing out..." : "Log out"}
