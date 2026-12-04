@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {Readable} from 'node:stream';
+import {readFile,access} from 'node:fs/promises';
+import {videoContainerMatches,videoProbeMatches,verifyGalleryVideo,r2GalleryVideosEnabled} from '../src/storage/galleryVideoValidation.js';
+const mp4=Buffer.concat([Buffer.from([0,0,0,16]),Buffer.from('ftypisom'),Buffer.alloc(4)]);
+const mov=Buffer.concat([Buffer.from([0,0,0,16]),Buffer.from('ftypqt  '),Buffer.alloc(4)]);
+const webm=Buffer.concat([Buffer.from([0x1a,0x45,0xdf,0xa3,0x87,0x42,0x82,0x84]),Buffer.from('webm')]);
+const mkv=Buffer.concat([Buffer.from([0x1a,0x45,0xdf,0xa3,0x8b,0x42,0x82,0x88]),Buffer.from('matroska')]);
+const env={ENABLE_R2_GALLERY_VIDEOS:'true',FFPROBE_PATH:join(tmpdir(),'ffprobe')};
+const probeResult={format:{format_name:'mov,mp4,m4a,3gp,3g2,mj2',duration:'1.5'},streams:[{codec_type:'video',codec_name:'h264',width:1920,height:1080}]};
+test('supported container headers match the declared format',()=>{assert.equal(videoContainerMatches(mp4,'video/mp4'),true);assert.equal(videoContainerMatches(mov,'video/quicktime'),true);assert.equal(videoContainerMatches(webm,'video/webm'),true);assert.equal(videoContainerMatches(mov,'video/mp4'),false);assert.equal(videoContainerMatches(mkv,'video/webm'),false);assert.equal(videoContainerMatches(Buffer.alloc(20),'video/mp4'),false);});
+test('probe requires a supported actual video stream and finite duration',()=>{assert.equal(videoProbeMatches(probeResult,'video/mp4'),true);assert.equal(videoProbeMatches({...probeResult,streams:[{codec_type:'audio',codec_name:'aac'}]},'video/mp4'),false);assert.equal(videoProbeMatches({...probeResult,format:{format_name:'mov',duration:'N/A'}},'video/mp4'),false);assert.equal(videoProbeMatches({...probeResult,streams:[{...probeResult.streams[0],disposition:{attached_pic:1}}]},'video/mp4'),false);});
+test('video is disabled without explicit local executable configuration and on Vercel',()=>{assert.equal(r2GalleryVideosEnabled({}),false);assert.equal(r2GalleryVideosEnabled(env),true);assert.equal(r2GalleryVideosEnabled({...env,VERCEL:'1'}),false);});
+test('bounded ETag-verified stream is staged for the parser and temporary file removed',async()=>{let inspected;const storage={read:async(_ref,opts)=>{assert.equal(opts.ifMatch,'"etag"');return {size:mp4.length,contentType:'video/mp4',etag:'"etag"',body:Readable.from([mp4])};}};const valid=await verifyGalleryVideo({storage,ref:{category:'staging',key:'fixture/video'},size:mp4.length,type:'video/mp4',etag:'"etag"',env,probe:async path=>{inspected=path;assert.deepEqual(await readFile(path),mp4);return probeResult;}});assert.equal(valid,true);await assert.rejects(access(inspected));});
+test('mismatched stream length never invokes the media parser',async()=>{const storage={read:async()=>({size:mp4.length,contentType:'video/mp4',etag:'"etag"',body:Readable.from([Buffer.concat([mp4,Buffer.from('extra')])])})};await assert.rejects(verifyGalleryVideo({storage,ref:{category:'staging',key:'fixture/video'},size:mp4.length,type:'video/mp4',etag:'"etag"',env,probe:async()=>{throw Error('parser must not execute');}}),{code:'UPLOAD_METADATA_MISMATCH'});});
