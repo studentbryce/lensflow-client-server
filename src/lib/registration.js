@@ -51,7 +51,7 @@ export async function registerAccount(auth,input,origin) {
   const {destination,credentials}=buildRegistration(input,origin);
   let result;
   try { result=await auth.signUp(credentials); }
-  catch(error) { throw new Error(registrationErrorMessage(error)); }
+  catch(error) { throw new Error(registrationErrorMessage(error), { cause: error }); }
   if(result.error) {
     if(['user_already_exists','email_exists'].includes(result.error.code))return {destination,confirmationRequired:true,email:credentials.email};
     throw new Error(registrationErrorMessage(result.error));
@@ -63,7 +63,7 @@ export async function resendRegistration(auth,email,origin,role,photographerId,s
   const normalized=normalizeRegistrationEmail(email);
   let result;
   try { result=await auth.resend({type:'signup',email:normalized,options:{emailRedirectTo:new URL(destination,origin).href}}); }
-  catch(error) { throw new Error(registrationErrorMessage(error)); }
+  catch(error) { throw new Error(registrationErrorMessage(error), { cause: error }); }
   if(result.error && ['over_email_send_rate_limit','over_request_rate_limit'].includes(result.error.code))throw new Error(registrationErrorMessage(result.error));
   // Keep responses generic even if the address has no pending registration.
   if(result.error && !['user_not_found','email_not_confirmed','user_already_exists','email_exists','email_already_confirmed'].includes(result.error.code))throw new Error(registrationErrorMessage(result.error));
