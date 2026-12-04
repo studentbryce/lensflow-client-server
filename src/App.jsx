@@ -15,6 +15,7 @@ import ResetPassword from "./pages/public/ResetPassword";
 import PhotographerWebsite from "./pages/public/PhotographerWebsite";
 
 import AppLayout from "./layouts/AppLayout";
+import AdminPortal from "./pages/admin/AdminPortal";
 
 import PhotographerDashboard from "./pages/photographer/Dashboard";
 import PhotographerBookings from "./pages/photographer/Bookings";
@@ -71,6 +72,8 @@ export default function App() {
         <Route path="/" element={<Home />} />
 
         <Route path="/login" element={<Login />} />
+        {/* Dedicated administrator gate; no photographer/client profile required. */}
+        <Route path="/admin" element={<AdminPortal />} />
         <Route path="/signup" element={<SignUp />} />
         <Route path="/signup/photographer" element={<PhotographerSignUp />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
