@@ -17,7 +17,7 @@ function verifiedMetadata(info,row){
   return info;
 }
 function output(row){
-  return {reservationId:row.reservation_id,state:row.state,objectId:row.finalized_object_id??null};
+  return {reservationId:row.reservation_id,state:row.state,objectId:row.finalized_object_id??null,...(row.media_id?{mediaId:row.media_id}:{})};
 }
 // Internal service only. The caller must derive photographerId from an
 // authenticated session; authorizeGallery must independently verify access.
