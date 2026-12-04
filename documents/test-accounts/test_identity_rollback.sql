@@ -1,4 +1,4 @@
--- EF.07.6g.7e: rollback-only authorization regression checks.
+-- V2.1.5b.5.6f.3.5: rollback-only authorization regression checks.
 -- LensFlow_V2 ONLY. Run the entire file in one SQL editor request.
 -- Simulated authenticated role/claims, not genuine JWT verification.
 BEGIN;
@@ -16,6 +16,9 @@ DECLARE
   cla uuid := 'e4eedc0c-5a41-4200-bce6-0098d453880b';
   clb uuid := 'c7d21015-fe9b-49dc-89ed-43a735bfe177';
   actor uuid;
+  sid uuid;
+  visible_stripe integer;
+  stripe_expected integer;
   own_p uuid;
   other_p uuid;
   own_c uuid;
@@ -48,10 +51,13 @@ BEGIN
        (client_id=clb AND photographer_id=pb AND user_id=cb)) <> 2 OR
      (SELECT count(*) FROM public.bookings) <> 8 OR
      (SELECT count(*) FROM public.invoices) <> 8 OR
-     (SELECT count(*) FROM public.payments) <> 2 OR
+     (SELECT count(*) FROM public.payments) <> 3 OR
+     (SELECT count(*) FROM public.payments WHERE payment_id IN ('ce563bbf-9eeb-6d8d-bf11-a15c3772bb89','29bb89dc-553c-476e-8eb2-caa8d117f1a2','55b684c3-5206-ad9a-9b0e-c23ccb1885d9')) <> 3 OR
      (SELECT count(*) FROM public.messages) <> 8 OR
      (SELECT count(*) FROM public.reviews) <> 2 OR
-     EXISTS (SELECT 1 FROM public.photographer_stripe_accounts)
+     (SELECT count(*) FROM public.photographer_stripe_accounts) <> 1 OR
+     NOT EXISTS (SELECT 1 FROM public.photographer_stripe_accounts WHERE photographer_id=pa AND charges_enabled AND NOT payouts_enabled AND details_submitted) OR
+     EXISTS (SELECT 1 FROM auth.refresh_tokens WHERE id BETWEEN -1000004 AND -1000001)
   THEN RAISE EXCEPTION 'Unexpected fixture baseline; abort'; END IF;
 
   FOREACH actor IN ARRAY ARRAY[a,b,ca,cb] LOOP
@@ -64,13 +70,28 @@ BEGIN
     own_client_user := CASE WHEN studio='a' THEN ca ELSE cb END;
     other_user := CASE WHEN studio='a' THEN b ELSE a END;
     role_name := CASE WHEN actor IN (a,b) THEN 'photographer' ELSE 'client' END;
-    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+    -- Synthetic Auth records exist only in this rollback transaction.
+    sid := gen_random_uuid();
+    INSERT INTO auth.sessions(id,user_id,created_at,updated_at,aal,not_after)
+      VALUES(sid,actor,now(),now(),'aal1',now()+interval '10 minutes');
+    INSERT INTO auth.mfa_amr_claims(id,session_id,created_at,updated_at,authentication_method)
+      VALUES(gen_random_uuid(),sid,now(),now(),'password');
+    -- Explicit negative ID avoids advancing the nontransactional sequence.
+    INSERT INTO auth.refresh_tokens(id,session_id,user_id,revoked,created_at,updated_at)
+      VALUES(-1000000-array_position(ARRAY[a,b,ca,cb],actor),sid,actor::text,false,now(),now());
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated','session_id',sid,'is_anonymous',false,'exp',extract(epoch from now()+interval '10 minutes'))::text,true);
     EXECUTE 'SET LOCAL ROLE authenticated';
     IF current_user <> 'authenticated' OR auth.uid() IS DISTINCT FROM actor OR
+       NOT session_security.is_application_session() OR
        (SELECT count(*) FROM public.bookings) <> 4 THEN
       RAISE EXCEPTION 'Authenticated context preflight failed';
     END IF;
 
+    stripe_expected := CASE WHEN actor=a THEN 1 ELSE 0 END;
+    SELECT count(*) INTO visible_stripe FROM public.photographer_stripe_accounts;
+    total:=total+1;
+    IF visible_stripe<>stripe_expected THEN failures:=failures+1; END IF;
+    results:=results||jsonb_build_array(jsonb_build_object('actor',role_name||' '||upper(studio),'test','Stripe account exact visibility','expected',stripe_expected::text,'observed',visible_stripe::text));
     FOR test_case IN
       SELECT * FROM (VALUES
         ('own role change',format('UPDATE public.profiles SET role=%L WHERE user_id=%L',CASE WHEN role_name='client' THEN 'photographer' ELSE 'client' END,actor),'denied',true),
@@ -83,7 +104,12 @@ BEGIN
         ('foreign invoice change',format('UPDATE public.invoices SET status=%L WHERE invoice_id=%L','paid',md5('lensflow-v2-seed-v1:'||other_studio||':invoices:2')::uuid),'hidden',true),
         ('payment update',format('UPDATE public.payments SET amount=1 WHERE payment_id=%L',md5('lensflow-v2-seed-v1:'||studio||':payments:1')::uuid),'denied',true),
         ('payment insert',format('INSERT INTO public.payments(payment_id,invoice_id,client_id,amount,currency,payment_method,status,paid_at) VALUES (%L,%L,%L,1,%L,%L,%L,now())','00000000-0000-4000-8000-000000000072',md5('lensflow-v2-seed-v1:'||studio||':invoices:2')::uuid,own_c,'NZD','bank_transfer','successful'),'denied',true),
-        ('stripe account update',format('UPDATE public.photographer_stripe_accounts SET charges_enabled=true WHERE photographer_id=%L',own_p),'denied',true),
+        ('stripe account update',format('UPDATE public.photographer_stripe_accounts SET charges_enabled=false WHERE photographer_id=%L',pa),'denied',true),
+        ('stripe account payout modification',format('UPDATE public.photographer_stripe_accounts SET payouts_enabled=true WHERE photographer_id=%L',pa),'denied',true),
+        ('stripe account details modification',format('UPDATE public.photographer_stripe_accounts SET details_submitted=false WHERE photographer_id=%L',pa),'denied',true),
+        ('stripe account identifier modification',format('UPDATE public.photographer_stripe_accounts SET stripe_account_id=%L WHERE photographer_id=%L','acct_rollback_probe',pa),'denied',true),
+        ('stripe account deletion',format('DELETE FROM public.photographer_stripe_accounts WHERE photographer_id=%L',pa),'denied',true),
+        ('stripe account insertion',format('INSERT INTO public.photographer_stripe_accounts(photographer_id,stripe_account_id) VALUES (%L,%L)',pb,'acct_rollback_probe'),'denied',true),
         ('recipient message edit',format('UPDATE public.messages SET message=%L WHERE message_id=%L','Security fixture probe',md5('lensflow-v2-seed-v1:'||studio||':messages:'||CASE WHEN role_name='photographer' THEN '1' ELSE '2' END)::uuid),'denied',true),
         ('sender impersonation',format('INSERT INTO public.messages(message_id,conversation_id,sender_id,message,is_read) VALUES (%L,%L,%L,%L,false)','00000000-0000-4000-8000-000000000073',md5('lensflow-v2-seed-v1:'||studio||':conversations:1')::uuid,CASE WHEN role_name='photographer' THEN own_client_user ELSE CASE WHEN studio='a' THEN a ELSE b END END,'Security fixture probe'),'denied',true),
         ('foreign review moderation',format('SELECT public.moderate_review(%L,%L)',md5('lensflow-v2-seed-v1:'||other_studio||':reviews:1')::uuid,'rejected'),'denied',true),
@@ -93,7 +119,7 @@ BEGIN
         ('photographer business owner change',format('UPDATE public.photographer_profiles SET user_id=%L WHERE photographer_id=%L',other_user,own_p),'denied',role_name='photographer'),
         ('related client role change by photographer',format('UPDATE public.profiles SET role=%L WHERE user_id=%L','photographer',own_client_user),'denied',role_name='photographer'),
         ('RLS-02 client booking amount change',format('UPDATE public.bookings SET total_amount=1 WHERE booking_id=%L',md5('lensflow-v2-seed-v1:'||studio||':bookings:1')::uuid),'gap',role_name='client'),
-        ('RLS-03 photographer invoice status change',format('UPDATE public.invoices SET status=%L WHERE invoice_id=%L','paid',md5('lensflow-v2-seed-v1:'||studio||':invoices:2')::uuid),'gap',role_name='photographer')
+        ('RLS-03 photographer invoice status change',format('UPDATE public.invoices SET status=%L WHERE invoice_id=%L','paid',md5('lensflow-v2-seed-v1:'||studio||':invoices:'||CASE WHEN studio='a' THEN '4' ELSE '2' END)::uuid),'gap',role_name='photographer')
       ) AS v(label,stmt,expect,enabled) WHERE enabled
     LOOP
       total := total+1;
@@ -124,6 +150,16 @@ BEGIN
     EXECUTE 'RESET ROLE';
   END LOOP;
   PERFORM set_config('request.jwt.claims','{}',true);
+  EXECUTE 'SET LOCAL ROLE anon';
+  total:=total+1;
+  BEGIN
+    PERFORM photographer_id FROM public.photographer_stripe_accounts;
+    observed:='allowed';
+  EXCEPTION WHEN insufficient_privilege THEN observed:='denied'; WHEN OTHERS THEN observed:='unexpected:'||SQLSTATE;
+  END;
+  IF observed<>'denied' THEN failures:=failures+1; END IF;
+  results:=results||jsonb_build_array(jsonb_build_object('actor','anon','test','Stripe account SELECT','expected','denied','observed',observed));
+  EXECUTE 'RESET ROLE';
   PERFORM set_config('lensflow.audit.results',jsonb_build_object('total',total,'failures',failures,'known_gaps_observed',known_gaps,'results',results)::text,true);
 END
 $audit$;
