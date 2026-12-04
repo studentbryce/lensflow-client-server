@@ -2,13 +2,14 @@
  * EF.07.6g.7b-c - read-only photographer and client RLS integration tests.
  * Run from repository root with Node.js and installed dependencies:
  * node --env-file=.env.rls-tests.local --test documents/test-accounts/test_rls_access.mjs
- * Requires the original 68-row seed and both studios unpublished.
+ * Requires the verified V2 regression baseline and both studios unpublished.
  * Never use an administrative API key. Never print credentials or row contents.
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
+import { businessBaseline, paymentIds, galleryIds, accessibleGalleryIds } from './fixtures/businessBaseline.mjs';
 
 const URL = 'https://dlkgkjhshybzhydfarhg.supabase.co';
 const key = process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -52,8 +53,8 @@ const datasets = [
   ['bookings','booking_id', s => ids(s,'bookings',4)],
   ['invoices','invoice_id', s => ids(s,'invoices',4)],
   ['invoice_items','invoice_item_id', s => ids(s,'invoice_items',4)],
-  ['payments','payment_id', s => ids(s,'payments',1)],
-  ['galleries','gallery_id', s => ids(s,'galleries',3)],
+  ['payments','payment_id', paymentIds],
+  ['galleries','gallery_id', galleryIds],
   ['conversations','conversation_id', s => ids(s,'conversations',1)],
   ['messages','message_id', s => ids(s,'messages',4)],
   ['reviews','review_id', s => ids(s,'reviews',1)],
@@ -166,7 +167,7 @@ const customerSessions = new Map();
 const customerDatasets = datasets.map(([table, field, expected]) => {
   const visible = {
     profiles: s => [s.clientUser],
-    galleries: s => [seedId(s,'galleries',3)],
+    galleries: accessibleGalleryIds,
     website_settings: () => [],
     website_content: () => [],
     photographer_payment_settings: () => [],
@@ -238,14 +239,10 @@ describe('Client direct Data API', () => {
           assertIds(rows,field,expected,table);
         });
       }
-      for (const [index,label,allowed] of [
-        [1,'own unpublished gallery',false],
-        [2,'own published unpaid gallery',false],
-        [3,'own published paid gallery',true],
-      ]) {
+      for (const {id,published,invoiceStatus,allowed} of businessBaseline[studio.label].galleries) {
+        const label = 'own '+(published?'published':'unpublished')+' gallery ('+invoiceStatus+' invoice, '+id.slice(0,8)+')';
         test(label + ': expected visibility',{ timeout:20000 },async () => {
           const db = customerSessions.get(studio.label);
-          const id = seedId(studio,'galleries',index);
           const rows = checkResponse(await db.from('galleries').select('gallery_id,is_published').eq('gallery_id',id),label);
           assertIds(rows,'gallery_id',allowed ? [id] : [],label);
           if (allowed) assert.equal(rows[0].is_published,true,'Paid gallery must be published');
@@ -254,23 +251,26 @@ describe('Client direct Data API', () => {
       test('other client published paid gallery hidden',{ timeout:20000 },async () => {
         const db = customerSessions.get(studio.label);
         const rows = checkResponse(await db.from('galleries').select('gallery_id')
-          .eq('gallery_id',seedId(other,'galleries',3)),'unrelated paid gallery');
+          .in('gallery_id',accessibleGalleryIds(other)),'unrelated paid galleries');
         assertIds(rows,'gallery_id',[],'unrelated paid gallery');
       });
-      test('own successful payment matches paid invoice and client',{ timeout:20000 },async () => {
-        const db = customerSessions.get(studio.label);
-        const invoiceId = seedId(studio,'invoices',3);
-        const invoices = checkResponse(await db.from('invoices').select('invoice_id,client_id,status,total_amount')
-          .eq('invoice_id',invoiceId),'paid invoice');
-        const payments = checkResponse(await db.from('payments').select('payment_id,invoice_id,client_id,status,paid_at,amount')
-          .eq('payment_id',seedId(studio,'payments',1)),'manual fixture payment');
-        assertIds(invoices,'invoice_id',[invoiceId],'paid invoice');
-        assertIds(payments,'payment_id',[seedId(studio,'payments',1)],'manual fixture payment');
-        assert.ok(invoices[0].status === 'paid' && invoices[0].client_id === studio.client &&
-          payments[0].invoice_id === invoiceId && payments[0].client_id === studio.client &&
-          payments[0].status === 'successful' && Number.isFinite(Date.parse(payments[0].paid_at)) &&
-          Number(payments[0].amount) === Number(invoices[0].total_amount),'Payment fixture consistency failed');
-      });
+      for (const payment of businessBaseline[studio.label].payments) {
+        test('own successful '+payment.method+' payment matches paid invoice and client',{ timeout:20000 },async () => {
+          const db = customerSessions.get(studio.label);
+          const invoices = checkResponse(await db.from('invoices').select('invoice_id,client_id,status,total_amount')
+            .eq('invoice_id',payment.invoiceId),'paid invoice');
+          const payments = checkResponse(await db.from('payments').select('payment_id,invoice_id,client_id,status,paid_at,amount,payment_method')
+            .eq('payment_id',payment.paymentId),'fixture payment');
+          assertIds(invoices,'invoice_id',[payment.invoiceId],'paid invoice');
+          assertIds(payments,'payment_id',[payment.paymentId],'fixture payment');
+          assert.ok(invoices[0].status === 'paid' && invoices[0].client_id === studio.client &&
+            payments[0].invoice_id === payment.invoiceId && payments[0].client_id === studio.client &&
+            payments[0].status === 'successful' && Number.isFinite(Date.parse(payments[0].paid_at)) &&
+            payments[0].payment_method === payment.method &&
+            Number(payments[0].amount) === payment.amount &&
+            Number(invoices[0].total_amount) === payment.amount,'Payment fixture consistency failed');
+        });
+      }
       test('busy-times RPC: associated photographer permitted',{ timeout:20000 },async () => {
         const db = customerSessions.get(studio.label);
         const rows = checkResponse(await db.from('bookings').select('booking_date,start_time,end_time,status')
