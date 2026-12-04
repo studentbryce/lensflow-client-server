@@ -1,6 +1,8 @@
 import { BookingRequestError } from './bookingCreateService.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
-import {r2GalleryUploadsEnabled} from '../config/galleryRuntimeDb.js';
+import {deleteR2GalleryMedia} from '../storage/galleryMediaLifecycle.js';
+import {openR2Storage} from '../storage/r2Storage.js';
+import {r2GalleryUploadsEnabled,queryGalleryLifecycle} from '../config/galleryRuntimeDb.js';
 import { signAuthorizedGalleryAsset } from '../storage/galleryMediaDelivery.js';
 import { registeredGalleryMediaPaths, removeRegisteredGalleryFiles } from './galleryMediaDeletion.js';
 
@@ -184,8 +186,17 @@ export async function deletePhotographerGalleryMedia(db,userId,id,mediaId) {
   const p=await resolvePhotographer(db,userId);
   await ownedGallery(db,p.photographer_id,id);
   const media=await read(db.from('media').select(MEDIA).eq('media_id',mediaId).eq('gallery_id',id).eq('photographer_id',p.photographer_id).maybeSingle(),'Unable to load media.');
+  if(media?.storage_provider==='r2'||(!media&&r2GalleryUploadsEnabled())){
+    let storage;
+    try{
+      storage=await openR2Storage();
+      return await deleteR2GalleryMedia({query:queryGalleryLifecycle,storage,userId,galleryId:id,mediaId});
+    }catch(error){
+      if(error?.message==='MEDIA_NOT_FOUND')fail(404,'MEDIA_NOT_FOUND','Media could not be found.');
+      fail(409,'MEDIA_DELETE_INCOMPLETE','Removal could not be verified. Retry deletion or contact support for reconciliation.');
+    }finally{storage?.close();}
+  }
   if(!media)fail(404,'MEDIA_NOT_FOUND','Media could not be found.');
-  if(media.storage_provider==='r2')fail(409,'R2_DELETE_UNAVAILABLE','R2 deletion is not enabled during migration.');
   const paths=registeredGalleryMediaPaths([media],p.photographer_id,id);
   await removeRegisteredGalleryFiles(db,paths);
   const deleted=await read(db.from('media').delete().eq('media_id',mediaId).eq('gallery_id',id).eq('photographer_id',p.photographer_id).select('media_id').maybeSingle(),'Unable to delete media.');
@@ -197,7 +208,7 @@ export async function deletePhotographerGallery(db,userId,id) {
   const p=await resolvePhotographer(db,userId);
   await ownedGallery(db,p.photographer_id,id);
   const media=await all(()=>db.from('media').select(MEDIA).eq('gallery_id',id).eq('photographer_id',p.photographer_id).order('media_id',{ascending:true}),'Unable to load gallery media.');
-  if(media.some(item=>item.storage_provider==='r2'))fail(409,'R2_DELETE_UNAVAILABLE','R2 gallery deletion is not enabled during migration.');
+  if(media.some(item=>item.storage_provider==='r2'))fail(409,'R2_DELETE_REQUIRED','Remove the individual R2 media files before deleting the gallery.');
   // Validate EVERY registered path before performing any Storage deletion.
   const paths=registeredGalleryMediaPaths(media,p.photographer_id,id);
   await removeRegisteredGalleryFiles(db,paths);
