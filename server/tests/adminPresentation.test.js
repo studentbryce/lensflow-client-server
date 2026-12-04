@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { administratorAccess,optionalGrantDays,invitationDeadline,invitationStatus } from '../../src/lib/adminPresentation.js';
+test('administrator gate requires matching server-verified identity',()=>{assert.equal(administratorAccess(null,'a'),'denied');assert.equal(administratorAccess({administrator:true,user_id:'b',mfa_verified:true},'a'),'denied');assert.equal(administratorAccess({administrator:false,user_id:'a'},'a'),'denied');});
+test('administrator gate requires MFA',()=>{assert.equal(administratorAccess({administrator:true,user_id:'a',mfa_verified:false},'a'),'mfa');assert.equal(administratorAccess({administrator:true,user_id:'a',mfa_verified:true},'a'),'ready');});
+test('grant duration validates bounds and indefinite grants',()=>{assert.equal(optionalGrantDays(''),null);assert.equal(optionalGrantDays('30'),30);assert.throws(()=>optionalGrantDays('0'));assert.throws(()=>optionalGrantDays('3651'));});
+test('invitation expiry validates deadline',()=>{const now=Date.parse('2026-12-01T00:00:00Z');assert.equal(invitationDeadline('2026-12-02T00:00:00Z',now),'2026-12-02T00:00:00.000Z');assert.throws(()=>invitationDeadline('2026-11-30T00:00:00Z',now));});
+test('invitation status distinguishes revoked, expired and exhausted',()=>{const i={redeem_before:'2027-01-01T00:00:00Z',max_redemptions:1,redemptions:0};const now=Date.parse('2026-12-01T00:00:00Z');assert.equal(invitationStatus(i,now),'Available');assert.equal(invitationStatus({...i,redemptions:1},now),'Exhausted');assert.equal(invitationStatus({...i,revoked_at:'2026-11-30'},now),'Revoked');assert.equal(invitationStatus(i,Date.parse('2027-01-02')),'Expired');});
