@@ -37,10 +37,11 @@ export async function generatePhotographerImagePreview(db, userId, galleryId, me
   if (!gallery) reject(404, 'GALLERY_NOT_FOUND', 'Gallery not found.');
   // Verify that the media belongs to the photographer and gallery, and that it is an image of a supported type
   const media = await one(db.from('media')
-    .select('media_id,gallery_id,photographer_id,media_type,mime_type,file_size,storage_path,thumbnail_path')
+    .select('media_id,gallery_id,photographer_id,media_type,mime_type,file_size,storage_path,thumbnail_path,storage_provider')
     .eq('media_id', mediaId).eq('gallery_id', galleryId)
     .eq('photographer_id', photographerId).maybeSingle(), 'media ownership');
   if (!media) reject(404, 'MEDIA_NOT_FOUND', 'Media not found.');
+  if (media.storage_provider === 'r2') reject(409,'R2_PREVIEW_MANAGED','R2 previews are registered with the original photo.');
   if (media.media_type !== 'image' || !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(media.mime_type)) {
     reject(415, 'UNSUPPORTED_MEDIA', 'Watermarked previews currently support JPEG, PNG and WebP images only.');
   }
