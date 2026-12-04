@@ -10,7 +10,7 @@ const [mode,...args]=process.argv.slice(2);
 const apply=args.at(-1)==='--apply';
 if(apply)args.pop();
 try{
-  if(!['reservation','deletion'].includes(mode)||args.length!==(mode==='reservation'?1:3)||!args.every(isUuid))
+  if(!['reservation','preview','deletion'].includes(mode)||args.length!==(mode==='deletion'?3:1)||!args.every(isUuid))
     throw new Error('INVALID_ARGUMENTS');
   if(mode==='deletion'&&!apply)throw new Error('DELETION_RETRY_REQUIRES_APPLY');
   if(apply&&process.env.LENSFLOW_CONFIRM_GALLERY_WRITERS_DRAINED!=='1')
@@ -18,8 +18,8 @@ try{
   pool=await openGalleryRuntimeDiagnosticPool();
   const query=(sql,values)=>pool.query(sql,values);
   if(apply)storage=await openR2Storage();
-  if(mode==='reservation'){
-    const row=await recoverR2GalleryReservation({query,storage,reservationId:args[0],apply,drained:apply});
+  if(mode!=='deletion'){
+    const row=await recoverR2GalleryReservation({query,storage,reservationId:args[0],apply,drained:apply,kind:mode});
     console.log(JSON.stringify({state:row.state,eligible:row.eligible,objectCount:row.paths.length,applied:apply}));
   }else{
     // Explicit operator-authorized deletion or retry. Use only the verified
