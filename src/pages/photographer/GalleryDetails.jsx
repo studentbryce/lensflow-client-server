@@ -186,6 +186,7 @@ export default function GalleryDetails() {
 
     const [gallery, setGallery] = useState(null);
     const [r2UploadsEnabled,setR2UploadsEnabled]=useState(false);
+    const [r2VideosEnabled,setR2VideosEnabled]=useState(false);
     const [client, setClient] = useState(null);
     const [booking, setBooking] = useState(null);
     const [media, setMedia] = useState([]);
@@ -282,6 +283,7 @@ export default function GalleryDetails() {
             setPhotographerId(payload.photographer_id);
             setGallery(payload.gallery);
             setR2UploadsEnabled(payload.r2UploadsEnabled === true);
+            setR2VideosEnabled(payload.r2VideosEnabled === true);
             setClient(payload.client || null);
             setBooking(payload.booking || null);
             const mediaData = payload.media;
@@ -490,11 +492,11 @@ export default function GalleryDetails() {
                 // Create unique storage path
                 // ------------------------------------------------------
                 if (r2UploadsEnabled) {
-                    if (!isPhoto) throw new Error('R2 video uploads are not enabled yet.');
+                    if (isVideo && !r2VideosEnabled) throw new Error('R2 video uploads are not enabled yet.');
                     const result=await apiUploadR2GalleryPhoto(gallery.gallery_id,file);
                     const refreshed=await apiGetPhotographerGallery(gallery.gallery_id);
                     const item=refreshed.media?.find(m=>m.media_id===result.mediaId);
-                    if (!item) throw new Error('Photo saved; refresh the gallery to view it.');
+                    if (!item) throw new Error('Media saved; refresh the gallery to view it.');
                     setMedia(current=>[item,...current.filter(m=>m.media_id!==item.media_id)]);
                     continue;
                 }
@@ -1089,7 +1091,7 @@ export default function GalleryDetails() {
                             <input
                                 ref={fileInputRef}
                                 type="file"
-                                accept={[...ALLOWED_PHOTO_TYPES, ...ALLOWED_VIDEO_TYPES].join(",")}
+                                accept={[...ALLOWED_PHOTO_TYPES, ...(!r2UploadsEnabled||r2VideosEnabled?ALLOWED_VIDEO_TYPES:[])].join(",")}
                                 multiple
                                 onChange={handleMediaUpload}
                                 disabled={uploading}
