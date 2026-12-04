@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { registerAccount, resendRegistration, MIN_SIGNUP_PASSWORD, CONFIRMATION_MESSAGE } from "../../lib/registration";
+import { normalizeInvitation, savePendingInvitation } from "../../lib/subscriptionPresentation.js";
 import "./Login.css";
 import brandLogo from "../../assets/images/Lensflow_brand_logo-transparent.png";
 
@@ -10,6 +11,7 @@ export default function PhotographerSignUp() {
   const [lastName, setLastName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [email, setEmail] = useState("");
+  const [invitation, setInvitation] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -29,16 +31,20 @@ export default function PhotographerSignUp() {
     lock.current = true;
     setSaving(true);
     try {
+      const code = normalizeInvitation(invitation);
       const input = {role: "photographer", firstName, lastName, email, password, confirm, businessName};
       const result = await registerAccount(supabase.auth, input, window.location.origin);
+      // Account creation has succeeded; a blocked browser store must not turn it into a signup failure.
+      try { savePendingInvitation(window.sessionStorage, result.email, code); } catch { /* re-enter after sign-in */ }
+      setInvitation("");
       if (!result.confirmationRequired) {
-        window.location.assign(result.destination);
+        window.location.assign(code ? "/photographer/subscription" : result.destination);
         return;
       }
       setConfirmationEmail(result.email);
       setConfirmationTarget({});
       setResendAfter(Date.now()+60000);
-      setMessage(CONFIRMATION_MESSAGE);
+      setMessage(CONFIRMATION_MESSAGE + (code ? " After signing in, open Subscription to redeem your invitation. Keep your code in case you need to enter it again." : ""));
       setPassword("");
       setConfirm("");
     } catch (err) {
@@ -175,6 +181,12 @@ export default function PhotographerSignUp() {
                 onChange={(event) => setConfirm(event.target.value)}
                 disabled={saving}
               />
+            </div>
+
+            <div className="login-field">
+              <label htmlFor="photographer-invitation">Subscription invitation code (optional)</label>
+              <input id="photographer-invitation" type="password" autoComplete="off" spellCheck={false} maxLength={64} value={invitation} onChange={event => setInvitation(event.target.value)} disabled={saving} />
+              <small>Without an invitation, your account starts on Free. A code is redeemed after email confirmation and password sign-in. Keep it for your records; this tab can temporarily remember it.</small>
             </div>
 
             {error && (
