@@ -14,17 +14,18 @@ function checked(info,size,type){
 export async function boundedPhotoBytes(storage,ref,{size,type,etag}){
   if(!Number.isSafeInteger(size)||size<1||size>LIMIT||!TYPES[type]||!etag)
     fail('INVALID_UPLOAD_RESERVATION','Invalid photo reservation.');
-  const source=checked(await storage.read(ref,{ifMatch:etag}),size,type);
-  if(source.etag!==etag)fail('UPLOAD_METADATA_MISMATCH','Photo changed during verification.');
+  const source=await storage.read(ref,{ifMatch:etag});
   const chunks=[];let total=0;
   try{
+    checked(source,size,type);
+    if(source.etag!==etag)fail('UPLOAD_METADATA_MISMATCH','Photo changed during verification.');
     for await(const part of source.body){
       const chunk=Buffer.from(part);
       total+=chunk.length;
       if(total>size||total>LIMIT)fail('UPLOAD_METADATA_MISMATCH','Photo length changed.');
       chunks.push(chunk);
     }
-  }finally{source.body?.destroy?.();}
+  }finally{source?.body?.destroy?.();}
   if(total!==size)fail('UPLOAD_METADATA_MISMATCH','Photo length changed.');
   return Buffer.concat(chunks,total);
 }
