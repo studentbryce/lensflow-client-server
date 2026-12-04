@@ -50,7 +50,6 @@ async function api(token,path,method='GET',body){
  return {status:r.status,data};
 }
 function rows(r,n){assert.ok(r.status>=200&&r.status<300);assert.ok(Array.isArray(r.data));assert.equal(r.data.length,n);}
-const rpc=(token,name,args={})=>api(token,'rpc/'+name,'POST',args);
 async function signIn(f,user){
  const c=make(pub);clients.push(c);
  const password=fixturePassword(f[0]);
