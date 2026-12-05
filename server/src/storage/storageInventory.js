@@ -77,12 +77,13 @@ export function classifyStorageInventory(snapshot, listings) {
     else classification='ambiguous';
     return {provider:o.provider,bucket:o.bucket,key:o.key,tenant,classification,
       bytes:p&&validBytes(p.bytes)?p.bytes:null,content_type:p?.content_type??null,etag:p?.etag??null,
-      reference_ids:refs.map(r=>({kind:r.kind,id:r.reference_id,state:r.state})),registry_ids:reg.map(r=>r.object_id),metadata_present:meta.length>0};
+      reference_ids:refs.map(r=>({kind:r.kind,id:r.reference_id,state:r.state,entity_id:r.entity_id??null,recorded_sha256:r.sha256??null})),registry_ids:reg.map(r=>r.object_id),registry_evidence:reg.map(r=>({id:r.object_id,state:r.state,purpose:r.purpose,entity_id:r.entity_id,bytes:r.bytes,etag:r.etag})),metadata_present:meta.length>0,physical_observed:phys.length>0};
   }).sort((a,b)=>JSON.stringify([a.provider,a.bucket,a.key]).localeCompare(JSON.stringify([b.provider,b.bucket,b.key])));
   const counts={};
   for(const x of [...objects,...unresolved])counts[x.classification]=(counts[x.classification]??0)+1;
   return {schema_version:1,project_ref:snapshot.project_ref,captured_at:snapshot.captured_at,classification_counts:counts,
     all_provider_listings_complete:[...allowed].every(id=>complete.get(id)===true),
+    bucket_coverage:[...allowed].map(id=>{const [provider,bucket]=JSON.parse(id);return {provider,bucket,complete:complete.get(id)===true};}),
     observed_physical_bytes:objects.reduce((sum,x)=>sum+(x.bytes??0),0),
     cutover_authorized:false,objects,unresolved};
 }
