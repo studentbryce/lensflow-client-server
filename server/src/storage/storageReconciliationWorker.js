@@ -10,7 +10,15 @@ function validate(job,pid,mode){
  if(!job||job.photographer_id!==pid||!UUID.test(job.target_id)||!UUID.test(job.token)||!kinds.includes(job.kind)||!Number.isFinite(Date.parse(job.lease_until))||
  !Array.isArray(job.objects)||job.objects.length<1||job.objects.length>3||new Set(job.objects.map(o=>o?.key)).size!==job.objects.length)fail('INVALID_JOB');
  if(job.kind!=='gallery_stage'&&job.objects.length!==1)fail('INVALID_JOB');
- if(mode==='online'&&(!['publication','draft'].includes(job.kind)||job.objects.some(o=>o?.size==null||o?.etag==null)))fail('INVALID_JOB');
+ if(mode==='online'){
+  const stage=['website_stage','gallery_stage'].includes(job.kind);
+  if(stage){
+   // The database may return only an expired, fenced staging allocation or
+   // its terminal tombstone. A final original/preview key is never permitted.
+   const key=pid+'/staging/'+(job.kind==='website_stage'?'website/':'')+job.target_id;
+   if(typeof job.stage_recheck!=='boolean'||job.objects.length!==1||job.objects[0]?.key!==key||job.objects[0]?.size!==null||job.objects[0]?.etag!==null)fail('INVALID_JOB');
+  }else if(!['publication','draft'].includes(job.kind)||job.objects.some(o=>o?.size==null||o?.etag==null))fail('INVALID_JOB');
+ }
  for(const obj of job.objects){
   if(!obj||obj.bucket!==(job.kind==='publication'?publicBucket:privateBucket)||typeof obj.key!=='string'||obj.key.length>900||
     !obj.key.startsWith(pid+'/')||!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(obj.key)||obj.key.split('/').some(p=>!p||p==='.'||p==='..'))fail('INVALID_JOB');
