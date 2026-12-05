@@ -34,3 +34,27 @@ test('wrong database role and conflicting modes fail closed',async()=>{
  await assert.rejects(g.run(null,g.env),/CONFLICTING_RECONCILIATION_MODES/);
  assert.deepEqual(g.events,[]);
 });
+
+test('database close failure is sanitized and fails the invocation',async()=>{
+ const f=fixture();
+ const logs=[];
+ const run=createScheduledHandler({createClient:()=>({
+  connect:async()=>{},
+  query:async()=>({rows:[expectedRow]}),
+  end:async()=>{throw Error('private driver detail');}
+ }),log:value=>logs.push(value)});
+ await assert.rejects(run(null,f.env),error=>error.message==='DATABASE_CONNECTION_CLOSE_FAILED'&&error.cause===undefined);
+ assert.equal(logs.at(-1).reconciliation_error,'DATABASE_CONNECTION_CLOSE_FAILED');
+ assert.ok(!JSON.stringify(logs).includes('private driver detail'));
+});
+test('primary sanitized failure survives a simultaneous database close failure',async()=>{
+ const f=fixture(),logs=[];
+ let closed=false;
+ const run=createScheduledHandler({createClient:()=>({
+  connect:async()=>{throw Error('private connection detail');},
+  end:async()=>{closed=true;throw Error('private close detail');}
+ }),log:value=>logs.push(value)});
+ await assert.rejects(run(null,f.env),error=>error.message==='RECONCILIATION_DIAGNOSTIC_FAILED'&&error.cause===undefined);
+ assert.equal(closed,true);
+ assert.deepEqual(logs,[{reconciliation_error:'RECONCILIATION_DIAGNOSTIC_FAILED'},{reconciliation_error:'DATABASE_CONNECTION_CLOSE_FAILED'}]);
+});
