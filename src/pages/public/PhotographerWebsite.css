@@ -1572,3 +1572,6 @@
             1 !important;
     }
 }
+/* Optional approved business branding. */
+.public-site-brand-logo { width: auto; max-width: 100px; height: 40px; object-fit: contain; vertical-align: middle; margin-inline-end: 10px; }
+.public-site-profile-image { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; margin-bottom: 16px; }
