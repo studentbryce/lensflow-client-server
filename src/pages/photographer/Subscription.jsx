@@ -78,14 +78,11 @@ export default function Subscription() {
           const unknown=metric.used==null;
           const pct=metric.utilisation_percent;
           const pendingOnly=key==='storage_bytes'&&metric.accounting_model==='retained_media_v2'&&metric.pending_upload_bytes>0&&metric.remaining===0&&metric.used<metric.limit;
-          return <article className="subscription-metric" key={key}><div className="subscription-line"><h3>{label}</h3><span className={'subscription-status '+metric.status}>{pendingOnly?'Upload capacity allocated':statusLabels[metric.status]??'Unknown'}</span></div>
+          return <article className="subscription-metric" key={key}><div className="subscription-line"><h3>{label}</h3><span className={'subscription-status '+metric.status}>{pendingOnly?'Uploads in progress':statusLabels[metric.status]??'Unknown'}</span></div>
             <p className="subscription-amount"><strong>{formatResourceValue(key,metric.used)}</strong> / {formatResourceValue(key,metric.limit)}</p>
             {!unknown&&pct!=null&&<progress aria-label={label+' usage'} max={100} value={Math.min(100,Math.max(0,pct))} className={metric.status}/>}
             <p>{unknown?'Storage inventory is pending; remaining capacity is unknown.':formatResourceValue(key,metric.remaining)+(key==='storage_bytes'?' available for new uploads':' remaining')}</p>
-            {key==='storage_bytes'&&metric.accounting_model==='retained_media_v2'&&!unknown&&<>
-              {metric.pending_upload_bytes>0&&<p className="subscription-pending-upload" role="status">{formatResourceValue(key,metric.pending_upload_bytes)} uploading (not yet stored)</p>}
-              <small>Only saved media counts toward used storage. Temporary processing copies are not included.</small>
-            </>}
+            {key==='storage_bytes'&&metric.accounting_model==='retained_media_v2'&&!unknown&&metric.pending_upload_bytes>0&&!pendingOnly&&<small>Uploads in progress</small>}
             {key==='monthly_bookings'&&metric.resets_at&&<small>Resets {date(metric.resets_at)} (local time)</small>}
           </article>;
         })}
