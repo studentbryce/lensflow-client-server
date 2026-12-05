@@ -1,7 +1,20 @@
 import {readFile} from 'node:fs/promises';
 import {fail} from '../storage/storageContract.js';
 let poolPromise;
-export function r2GalleryUploadsEnabled(env=process.env){return env.ENABLE_R2_GALLERY_UPLOADS==='true';}
+export function r2GalleryUploadsEnabled(env=process.env){return env.ENABLE_R2_GALLERY_UPLOADS==='true'&&env.ENABLE_R2_GALLERY_PILOT!=='true';}
+export function r2GalleryPilotEnabled(env=process.env){
+  return env.ENABLE_R2_GALLERY_PILOT==='true'&&env.ENABLE_R2_GALLERY_UPLOADS!=='true'&&env.VERCEL!=='1'&&env.NODE_ENV!=='production'&&env.MEDIA_STORAGE_PROVIDER==='supabase';
+}
+export async function galleryUploadMode({userId,galleryId,env=process.env,query=queryGalleryLifecycle}){
+  if(r2GalleryUploadsEnabled(env))return {mode:'full'};
+  if(!r2GalleryPilotEnabled(env)||!galleryId||galleryId!==env.GALLERY_R2_PILOT_GALLERY_ID)return {mode:'legacy'};
+  const result=await query('select subscriptions.gallery_pilot_runtime($1::uuid,$2::uuid) as pilot',[userId,galleryId]);
+  const pilot=result?.rows?.[0]?.pilot;
+  if(pilot?.enabled!==true||pilot.gallery_id!==galleryId)return {mode:'paused'};
+  if(![pilot.limit_bytes,pilot.registered_bytes,pilot.reserved_bytes].every(n=>Number.isSafeInteger(n)&&n>=0)||pilot.limit_bytes<1||pilot.limit_bytes>104857600)
+    fail('INVALID_STORAGE_CONFIG','Invalid gallery pilot allocation.');
+  return {mode:'pilot',pilot};
+}
 async function createPool(env){
   const host=env.GALLERY_DB_HOST??'';
   const direct=host==='db.dlkgkjhshybzhydfarhg.supabase.co';
@@ -23,7 +36,7 @@ async function createPool(env){
 // A separate opt-in pool for a local read-only connection diagnostic.
 // Never changes the application feature flag or exposes an HTTP endpoint.
 export async function openGalleryRuntimeDiagnosticPool(env=process.env){
-  if(env.LENSFLOW_ENABLE_GALLERY_DB_SMOKE!=='1'||r2GalleryUploadsEnabled(env)||env.MEDIA_STORAGE_PROVIDER!=='supabase')
+  if(env.LENSFLOW_ENABLE_GALLERY_DB_SMOKE!=='1'||r2GalleryUploadsEnabled(env)||env.ENABLE_R2_GALLERY_PILOT==='true'||env.MEDIA_STORAGE_PROVIDER!=='supabase')
     fail('GALLERY_DB_SMOKE_DISABLED','Enable the local diagnostic only while legacy storage remains active.');
   return createPool(env);
 }
@@ -35,6 +48,6 @@ export async function queryGalleryLifecycle(sql,values){
 }
 
 export async function queryGalleryRuntime(sql,values){
-  if(!r2GalleryUploadsEnabled())fail('R2_UPLOADS_DISABLED','R2 gallery uploads are disabled.');
+  if(!r2GalleryUploadsEnabled()&&!r2GalleryPilotEnabled())fail('R2_UPLOADS_DISABLED','R2 gallery uploads are disabled.');
   return queryGalleryLifecycle(sql,values);
 }
