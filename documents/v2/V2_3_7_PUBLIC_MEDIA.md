@@ -1,5 +1,5 @@
 # V2.3.7 — Public website, portfolio and service media
-Status: private-draft foundation implemented; application upload/publication integration and browser acceptance pending. No public access enabled, no production deployment. V2.3.6c photo pilot closed before this work.
+Status: private-draft foundation locally verified; shared publication/replacement lifecycle implemented and hosted SQL checks passed. Application transport, entity attachment, delivery integration and browser acceptance pending. No public access enabled, no production deployment. V2.3.6c photo pilot closed before this work.
 
 ## Existing upload pathways inspected
 - WebsiteBuilder.jsx uploads hero/about directly to photographer-website-media and stores public URLs before Save Website. photographerWebsiteService.js persists website_settings.hero_image_url, website_content.image_url, photographer_profiles.published in separate operations.
@@ -31,3 +31,26 @@ Keep public bucket nonpublic during development. Prefer application-authorized d
     npm run build
     git status
 Expected 25 matching migrations, 6 focused tests, lint clean, build succeeds with known deferred Vite warnings. No dependency changes or environment changes. Keep broad/private gallery pilot/video/regeneration flags false and MEDIA_STORAGE_PROVIDER=supabase.
+
+
+## V2.3.7e — Publication and replacement workflow
+Previous checkpoint verified by operator: 25 matching migrations, 6/6 private draft tests (454.0624 ms), clean lint, successful 550 ms build, clean synchronized develop/v2. Existing Vite warnings deferred V2.8.
+
+Migration 20261205020229_v2_public_media_publication_lifecycle.sql applied to hosted V2 (26 migrations total). Owner-only subscriptions.public_media_publications tracks asset, tenant, exact slot/entity, operation ID, expected previous version, immutable public derivative key, bytes, SHA-256, registry object and durable state. Partial unique indexes allow one live version and one writing/abandoning version per target. RLS enabled and direct browser/runtime grants revoked. No public-facing RPC.
+
+- Begin requires explicit confirmation, complete inventory marker, no active gallery pilot, matching retained private draft and visible owned website target. Reserves full derivative size under shared tenant lock. Current expected publication must match, including null for first publication. Same completed live operation returns its existing result; unfinished operations require reconciliation.
+- Visibility predicate maps hero to website_settings.website_id; about to published about content and enabled about section; logo/profile to photographer profile; portfolio to published owned item and enabled portfolio section; service to active owned service and enabled service section. All require photographer website published. Authenticated service catalog audience is a separate integration requirement.
+- Shared server/src/storage/publicMediaPublicationService.js reads only allocated normalized private draft, binds its ETag and byte count, verifies SHA-256, writes an immutable create-only public-bucket derivative, verifies readback before commit. No direct gallery original, arbitrary URL or caller-supplied object key. Public bucket MUST remain nonpublic.
+- Commit rechecks current visibility, draft state and expected version under tenant lock. Atomically registers new object and moves old live publication to retiring/pending_delete. Old object retained until independent cleanup; no delete before new commit. Current lookup returns only retained live row for still-visible business target. This is an internal version pointer, not yet an update of the existing URL columns.
+- Explicit withdrawal marks exact live version retiring and blocks lookup. A pending writer must be reconciled before withdrawal. Offline cleanup requires all writers drained; abandoning freezes unfinished commit while retaining reserved bytes. Physical deletion is followed by provider HEAD absence and an explicit delivery/cache withdrawal verification callback. No default cache success; actual cache implementation belongs to delivery milestone. Only then complete and release bytes. Private draft retained; draft removal blocked while any derivative or pending publication remains.
+- SQL rollback-only scenario passed confirmation and target denial, reservation, commit, idempotent live operation, draft removal guard, atomic replacement, hidden website lookup, retirement, interrupted write recovery, withdrawal and final capacity release. Synthetic inventory marker and all test rows rolled back; no real R2 objects created. No live publishing, no full inventory marker, no schema changes outside V2.
+- Important boundaries: business publication flags/URL columns are still legacy; application integration must coordinate changes with the same transaction/lock and withdraw derivatives when visibility changes. Current lookup rechecks state but previously issued signed URLs can survive until expiration, and direct bucket exposure would bypass lookup. Keep both bucket public access and any CDN disabled. Cleanup callback does not implement cache purge. Owner-only repository transport and staging intake remain pending, along with controlled activation. Do not treat this as production-ready or a completed browser feature. No broad regression loop.
+
+### Local verification
+    git pull --ff-only
+    npx supabase migration list --linked
+    node --test server/tests/publicMediaPublication.test.js
+    npm run lint
+    npm run build
+    git status
+Expected 26 matching migrations, 6 focused tests. No dependency/environment changes or database push. Keep all activation flags disabled. Next V2.3.7f: authenticated staging and Website Builder integration using actual owned target attachment and explicit publication workflow.
