@@ -6,6 +6,7 @@ import {
 } from "react-icons/bi";
 
 import { supabase } from "../../lib/supabaseClient"; // Storage operations only.
+import { apiUploadWebsiteR2Image } from "../../services/photographerWebsiteApi";
 import { apiGetPhotographerService, apiUpdatePhotographerService } from "../../services/photographerServicesApi";
 
 import "./EditService.css";
@@ -90,6 +91,7 @@ function EditServiceContent({ service_id }) {
     useState("");
 
   const saveLock = useRef(false);
+  const r2Upload=useRef(null);
 
   const [retryCount, setRetryCount] = useState(0);
 
@@ -453,8 +455,28 @@ function EditServiceContent({ service_id }) {
     let newStoragePath = null;
 
     try {
-      const photographerId =
-        service.photographer_id;
+      const photographerId = service.photographer_id;
+      if(service.r2Mode==='paused')throw new Error('Service media migration is paused.');
+      if(service.r2Mode==='r2'){
+        if(formData.is_active&&(imageFile||(!service.is_active&&service.imageAssetId)||service.publicationPending)&&!window.confirm('Approve this service image for linked booking clients and the public website when visible?'))return;
+        const changes={name,description:description||null,price,duration_minutes:duration,deposit_amount:deposit,is_active:formData.is_active,confirm:true};
+        if(imageFile){
+          if(r2Upload.current?.file!==imageFile||r2Upload.current?.serviceId!==service_id)r2Upload.current={file:imageFile,serviceId:service_id,operationKey:crypto.randomUUID()};
+          const op=r2Upload.current;
+          if(!op.assetId)op.assetId=(await apiUploadWebsiteR2Image('service',imageFile,op.operationKey)).assetId;
+          if(!op.assetId)throw new Error('Private image draft unavailable.');
+          changes.image_asset_id=op.assetId;
+        }else if(removeCurrentImage)changes.image_asset_id=null;
+        const {data}=await apiUpdatePhotographerService(service_id,changes);
+        if(!data)throw new Error('The service could not be updated.');
+        setService(data);
+        setExistingImageUrl(data.image_url||'');
+        if(imagePreview)URL.revokeObjectURL(imagePreview);
+        setImageFile(null);setImagePreview('');setRemoveCurrentImage(false);
+        setSuccess(data.publicationPending?'Service saved; image publication needs reconciliation.':'Service updated successfully.');
+        setTimeout(()=>navigate('/photographer/services'),700);
+        return;
+      }
 
       if (!photographerId) {
         throw new Error(
