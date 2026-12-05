@@ -107,3 +107,8 @@ export function getWebsiteFont(
     '-apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif'
   );
 }
+// Public site only: exact same-origin publication route or existing HTTPS image.
+export function safePublicWebsiteImage(value){
+  if(typeof value==='string'&&/^\/api\/public\/websites\/[a-z0-9]+(?:-[a-z0-9]+)*\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value))return value;
+  return safeImageUrl(value);
+}
