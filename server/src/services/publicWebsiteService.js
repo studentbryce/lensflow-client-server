@@ -45,7 +45,7 @@ export async function loadPublicWebsite(db, slug) {
       .eq('section', 'about').eq('published', true)
       .order('display_order', { ascending: true }).order('created_at', { ascending: true }).limit(100),
     db.from('portfolio_items').select(PORTFOLIO).eq('photographer_id', photographerId)
-      .eq('published', true).order('display_order', { ascending: true }).limit(250),
+      .eq('storage_provider','supabase').eq('published', true).order('display_order', { ascending: true }).limit(250),
     db.rpc('get_featured_reviews', { p_photographer_id: photographerId }),
     db.rpc('get_public_reviews', { p_photographer_id: photographerId }),
     db.from('services').select(SERVICES).eq('photographer_id', photographerId)
