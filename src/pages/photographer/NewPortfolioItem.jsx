@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient"; // Storage operations only
-import { apiGetPortfolioOptions, apiCreatePortfolioItem } from "../../services/photographerWebsiteApi";
+import { apiGetPortfolioOptions, apiCreatePortfolioItem, apiImportPortfolioDraft, apiUploadWebsiteR2Image } from "../../services/photographerWebsiteApi";
 import "./NewPortfolioItem.css";
 
 const EMPTY_FORM = {
@@ -91,6 +91,11 @@ export default function NewPortfolioItem() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [r2Mode,setR2Mode]=useState('legacy');
+  const submission=useRef(null);
+  const saveLock=useRef(false);
+  const localPreview=useRef(null);
+  useEffect(()=>()=>{if(localPreview.current)URL.revokeObjectURL(localPreview.current);},[]);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -125,6 +130,9 @@ export default function NewPortfolioItem() {
         if (!active) return;
 
         const currentPhotographerId = options.photographer_id;
+        const mode=options.r2Mode || 'legacy';
+        setR2Mode(mode);
+        if(mode==='r2')setFormData(current=>({...current,published:false}));
         setPhotographerId(currentPhotographerId);
         const loadedGalleries = options.galleries;
         setGalleries(loadedGalleries);
@@ -133,6 +141,7 @@ export default function NewPortfolioItem() {
           return;
         }
         const mediaData = options.media;
+        if(mode!=='legacy'){setMedia(mediaData || []);return;}
 
         // Signed URLs are still created only for the existing portfolio
         // options, using the same private client-media Storage bucket.
@@ -251,6 +260,9 @@ export default function NewPortfolioItem() {
    */
 
   function handleMediaSelect(item) {
+    if(saveLock.current)return;
+    if(localPreview.current){URL.revokeObjectURL(localPreview.current);localPreview.current=null;}
+    if(submission.current?.selection!==item.media_id)submission.current={selection:item.media_id,operationKey:crypto.randomUUID()};
     setSelectedMedia(item);
 
     /*
@@ -279,7 +291,25 @@ export default function NewPortfolioItem() {
    */
 
   function clearSelectedMedia() {
+    if(saveLock.current)return;
+    if(localPreview.current){URL.revokeObjectURL(localPreview.current);localPreview.current=null;}
+    submission.current=null;
     setSelectedMedia(null);
+  }
+
+  function selectStandalone(event){
+    const file=event.target.files?.[0];event.target.value='';
+    if(!file||saveLock.current||r2Mode!=='r2')return;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1||file.size>25*1024*1024){
+      setError('Choose a JPEG, PNG or WebP image up to 25 MiB.');return;
+    }
+    const id=crypto.randomUUID();
+    if(localPreview.current)URL.revokeObjectURL(localPreview.current);
+    localPreview.current=URL.createObjectURL(file);
+    submission.current={selection:id,operationKey:crypto.randomUUID()};
+    setSelectedMedia({media_id:id,file_name:file.name,file_size:file.size,preview_url:localPreview.current,standaloneFile:file});
+    setFormData(current=>({...current,title:current.title.trim()||getTitleFromFileName(file.name)}));
+    setError('');setSuccess('');
   }
 
   /*
@@ -313,6 +343,7 @@ export default function NewPortfolioItem() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if(saveLock.current||r2Mode==='paused')return;
 
     setError("");
     setSuccess("");
@@ -341,12 +372,32 @@ export default function NewPortfolioItem() {
       return;
     }
 
+    if(r2Mode==='r2'&&!window.confirm(selectedMedia.standaloneFile
+      ? 'Confirm you have permission to use this image in your portfolio'+(formData.published?' and approve publication.':'.')
+      : 'Confirm you have permission to use this client photograph in your portfolio'+(formData.published?' and approve publication.':'.') ))return;
+    saveLock.current=true;
     setSaving(true);
 
     let portfolioStoragePath =
       null;
 
     try {
+      if(r2Mode==='r2'){
+        const op=submission.current??{selection:selectedMedia.media_id,operationKey:crypto.randomUUID()};
+        submission.current=op;
+        if(!op.assetId){
+          const draft=selectedMedia.standaloneFile
+            ? await apiUploadWebsiteR2Image('portfolio',selectedMedia.standaloneFile,op.operationKey)
+            : await apiImportPortfolioDraft({sourceMediaId:selectedMedia.media_id,operationKey:op.operationKey,confirm:true});
+          op.assetId=draft.assetId;
+        }
+        const item=await apiCreatePortfolioItem({assetId:op.assetId,title:formData.title.trim(),description:formData.description.trim()||null,category:formData.category.trim()||null,published:formData.published,confirm:true});
+        if(item.publicationPending){
+          setSuccess('Portfolio item saved. Publication needs reconciliation; check the portfolio list.');
+        }else setSuccess('Portfolio item saved. Public R2 delivery is not enabled yet.');
+        navigate('/photographer/portfolio');
+        return;
+      }
       /*
        * -------------------------------------------------------
        * Step 1: Determine the next display position.
@@ -520,10 +571,7 @@ export default function NewPortfolioItem() {
         );
       }, 700);
     } catch (err) {
-      console.error(
-        "Error creating portfolio item:",
-        err
-      );
+      if(r2Mode!=='r2')console.error("Error creating portfolio item:",err);
 
       /*
        * Extra cleanup protection.
@@ -549,6 +597,7 @@ export default function NewPortfolioItem() {
           "Unable to create the portfolio item. Please try again."
       );
     } finally {
+      saveLock.current=false;
       setSaving(false);
     }
   }
@@ -608,9 +657,7 @@ export default function NewPortfolioItem() {
             </h1>
 
             <p>
-              Choose an image from one of
-              your client galleries to add
-              to your public portfolio.
+              {r2Mode==='r2'?'Choose a gallery photograph or upload an independent image.':'Choose an image from one of your client galleries to add to your public portfolio.'}
             </p>
           </div>
         </div>
@@ -661,6 +708,7 @@ export default function NewPortfolioItem() {
           </div>
         )}
 
+        {r2Mode==='paused'&&<p role="status">Portfolio media changes are paused until storage migration is approved.</p>}
         <form
           className="new-portfolio-form"
           onSubmit={handleSubmit}
@@ -696,6 +744,13 @@ export default function NewPortfolioItem() {
               </div>
             </div>
 
+            {r2Mode==='r2'&&<div className="new-portfolio-gallery-filter">
+              <div className="new-portfolio-filter-field">
+                <label htmlFor="portfolio-standalone">Upload a standalone portfolio image</label>
+                <input id="portfolio-standalone" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving || r2Mode==='paused'} onChange={selectStandalone}/>
+                <small>JPEG, PNG or WebP, up to 25 MiB. Saved as a private optimised draft.</small>
+              </div>
+            </div>}
             {/* =========================
                 GALLERY FILTER
             ========================== */}
@@ -775,7 +830,7 @@ export default function NewPortfolioItem() {
                 NO GALLERIES
             ========================== */}
 
-            {galleries.length === 0 && (
+            {galleries.length === 0 && r2Mode!=='r2' && r2Mode!=='paused' && (
               <div className="new-portfolio-empty">
 
                 <div className="new-portfolio-empty-icon">
@@ -812,7 +867,7 @@ export default function NewPortfolioItem() {
             ========================== */}
 
             {galleries.length > 0 &&
-              media.length === 0 && (
+              media.length === 0 && r2Mode!=='r2' && (
                 <div className="new-portfolio-empty">
 
                   <div className="new-portfolio-empty-icon">
@@ -1027,9 +1082,7 @@ export default function NewPortfolioItem() {
                   </span>
 
                   <strong>
-                    {getGalleryName(
-                      selectedMedia.gallery_id
-                    )}
+                    {selectedMedia.standaloneFile?'Standalone upload':getGalleryName(selectedMedia.gallery_id)}
                   </strong>
 
                   <span className="new-portfolio-selected-label">
@@ -1245,7 +1298,7 @@ export default function NewPortfolioItem() {
                     "/photographer/portfolio"
                   )
                 }
-                disabled={saving}
+                disabled={saving || r2Mode==='paused'}
               >
                 Cancel
               </button>
@@ -1253,7 +1306,7 @@ export default function NewPortfolioItem() {
               <button
                 type="submit"
                 className="new-portfolio-submit-button"
-                disabled={saving}
+                disabled={saving || r2Mode==='paused'}
               >
                 {saving ? (
                   <>
