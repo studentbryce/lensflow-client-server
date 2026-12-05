@@ -3,7 +3,7 @@ import { resolvePhotographer } from './photographerBookingFormService.js';
 import {deleteR2GalleryMedia} from '../storage/galleryMediaLifecycle.js';
 import {r2GalleryVideosEnabled} from '../storage/galleryVideoValidation.js';
 import {openR2Storage} from '../storage/r2Storage.js';
-import {r2GalleryUploadsEnabled,queryGalleryLifecycle} from '../config/galleryRuntimeDb.js';
+import {r2GalleryUploadsEnabled,galleryUploadMode,queryGalleryLifecycle} from '../config/galleryRuntimeDb.js';
 import { signAuthorizedGalleryAsset } from '../storage/galleryMediaDelivery.js';
 import { registeredGalleryMediaPaths, removeRegisteredGalleryFiles } from './galleryMediaDeletion.js';
 
@@ -132,7 +132,10 @@ export async function getPhotographerGallery(db,userId,id) {
     signedUrl:await signAuthorizedGalleryAsset(db,item,gallery,{path:item.storage_path,expiresIn:60}),
     previewUrl:item.thumbnail_path?await signAuthorizedGalleryAsset(db,item,gallery,{path:item.thumbnail_path,expiresIn:300}):null
   }:item));
-  return {photographer_id:p.photographer_id,gallery,client,booking,media:enriched,...(r2GalleryUploadsEnabled()?{r2UploadsEnabled:true,r2VideosEnabled:r2GalleryVideosEnabled()}:{})};
+  const mode=await galleryUploadMode({userId,galleryId:id});
+  return {photographer_id:p.photographer_id,gallery,client,booking,media:enriched,
+    ...(['full','pilot'].includes(mode.mode)?{r2UploadsEnabled:true,r2VideosEnabled:mode.mode==='full'&&r2GalleryVideosEnabled()}:{}),
+    ...(mode.mode==='pilot'?{r2Pilot:mode.pilot}:{}),...(mode.mode==='paused'?{r2PilotPaused:true}:{})};
 }
 
 // Helper function to validate a client ID, throwing a BookingRequestError if invalid
@@ -171,9 +174,10 @@ export function validateMedia(body, photographerId, galleryId) {
 
 // Main function to create a new media entry for a specific gallery, ensuring the media is valid and not already registered
 export async function createPhotographerGalleryMedia(db,userId,id,body) {
-  if(r2GalleryUploadsEnabled())fail(409,'R2_UPLOAD_REQUIRED','Use the R2 photo upload workflow.');
   const p=await resolvePhotographer(db,userId);
   await ownedGallery(db,p.photographer_id,id);
+  const mode=await galleryUploadMode({userId,galleryId:id});
+  if(mode.mode!=='legacy')fail(409,'R2_UPLOAD_REQUIRED','Use the enabled gallery storage workflow; legacy uploads are unavailable for this gallery.');
   const changes=validateMedia(body,p.photographer_id,id);
   const existing=await read(db.from('media').select('media_id').eq('gallery_id',id).eq('storage_path',changes.storage_path).maybeSingle(),'Unable to verify media.');
   if(existing)fail(409,'MEDIA_EXISTS','This file has already been registered.');
@@ -187,7 +191,7 @@ export async function deletePhotographerGalleryMedia(db,userId,id,mediaId) {
   const p=await resolvePhotographer(db,userId);
   await ownedGallery(db,p.photographer_id,id);
   const media=await read(db.from('media').select(MEDIA).eq('media_id',mediaId).eq('gallery_id',id).eq('photographer_id',p.photographer_id).maybeSingle(),'Unable to load media.');
-  if(media?.storage_provider==='r2'||(!media&&r2GalleryUploadsEnabled())){
+  if(media?.storage_provider==='r2'||(!media&&(r2GalleryUploadsEnabled()||process.env.GALLERY_R2_PILOT_GALLERY_ID===id))){
     let storage;
     try{
       storage=await openR2Storage();
