@@ -1,5 +1,5 @@
 # V2.3.6c — Scoped gallery photo pilot
-Status: gate implemented and configured in hosted V2; local focused verification and actual browser acceptance pending. Broad R2 activation remains disabled. No R2 objects created during gate implementation.
+Status: controlled photo pilot ACCEPTED and reconciled on 2026-12-05. Hosted pilot disabled at closeout; local broad/pilot/video flags remain disabled. Production cutover and video acceptance are not approved. Original implementation notes below retain the historical setup sequence.
 
 ## Scope and baseline
 Previous full unfiltered R2 listing: lensflow-v2-private-media and lensflow-v2-public-media each zero objects / zero bytes. Supabase storage.objects empty. Selected synthetic identities verified using trusted auth.users.raw_app_meta_data fixture markers:
@@ -35,3 +35,33 @@ Add to existing server/.env (no secret changes):
 After local verification passes, change ONLY ENABLE_R2_GALLERY_PILOT=true, restart local Express and frontend if needed, sign in as Photographer 1, open existing published paid gallery; expect R2 photo pilot banner at 0.00 / 100 MiB, other gallery unchanged. Use one small non-personal JPEG or PNG first, ideally < 2 MiB. Inspect original + watermark, refresh after signed URL expiry, toggle allow_downloads false then client preview viewing, restore true and verify original download. Leave uploaded photo intact for physical inventory and accounting checkpoint; do not delete or attempt recovery yet. Do not share signed URLs or credentials. Browser result still pending.
  
 Pausing: set ENABLE_R2_GALLERY_PILOT=false and ENABLE_MEDIA_PREVIEW_REGENERATION=false, restart local Express (leave ID configured). Existing R2 viewing/deletion remains provider-aware. Database row may be disabled by operator under tenant lock after writers drained. Before full cutover close pilot and reconcile all registry/reservation/preview objects; do not attest full inventory prematurely. Existing offline recovery requires disabled upload flags, passed cleanup_after and confirmed drain/provider absence. No scheduling or automatic cleanup in this stage. No production deploy, video enablement or Cloudflare changes.
+
+
+## Acceptance closeout — 2026-12-05 (NZDT)
+User-reported local results: six pilot tests passed (80.9206 ms), ESLint clean, Vite build passed (506 ms, existing chunk/mixed-import warnings deferred V2.8), clean synchronized working tree at gate checkpoint. Subsequent preview UI integration commit e5be3f8015e88071f2d053be8f14f8f82bdc40fc was browser tested; a separate post-integration lint/build result was not supplied.
+
+All eight photo acceptance areas passed:
+1. Photographer upload/display/lightbox/refresh/persistence (8 checks).
+2. Actual private R2 objects and matching sizes/types/ETags.
+3. Transactional registry and reserved byte accounting, including interrupted attempt.
+4. Client protected viewing with downloads disabled (6 checks).
+5. Authorized original download, unchanged original file size and no generated watermark (6 checks).
+6. Preview regeneration: identical result was a no-op; changed business-name watermark produced exactly one committed version; current client preview changed and original remained unchanged.
+7. Photographer deletion (6 checks), including no media on client reload. Original, current preview and backup physically absent; completed deletion job with three object IDs.
+8. Offline reservation reconciliation via existing recovery utility, after both eligibility deadlines and explicit operator drained-writer confirmation. Interrupted reservation 704da6e6-d44c-408d-935c-cb8db31883ec -> cancelled; successful reservation 3f7a3b1b-1514-424c-a63b-a23ed8e8ca78 -> completed. Both returned eligible:true, objectCount:0, applied:true.
+
+| Checkpoint | Physical bytes | Registered bytes | Reserved bytes | Allocated bytes |
+|---|---:|---:|---:|---:|
+| Baseline | 0 | 0 | 0 | 0 |
+| Upload | 1,115,992 | 568,510 | 1,642,446 | 2,210,956 |
+| Preview revision | 1,137,108 | 589,626 | 1,642,446 | 2,232,072 |
+| Media deletion | 547,482 | 0 | 1,642,446 | 1,642,446 |
+| Final reconciliation | 0 | 0 | 0 | 0 |
+
+Original PNG 547,482 bytes; initial WebP 21,028 bytes; replacement WebP 21,116 bytes. Original ETag unchanged across regeneration. Both R2 buckets independently listed without prefix filter at closeout and empty. Supabase Storage object count zero; gallery media count zero; three deleted registry rows, one completed deletion job, terminal reservations retained as lifecycle history. Existing synthetic gallery retained. Downloads remained disabled at closeout (operator may restore original setting via application if desired). Full inventory remains unmeasured; no inventory marker created. Hosted pilot row disabled under tenant quota lock after checking zero registered/reserved bytes, no active media/reservations/revisions/deletions. No objects deleted by closeout inspection itself; recovery was performed by operator. No schema migration or production deployment in closeout.
+
+### Findings and follow-through
+- First Vite proxy POST returned ECONNRESET after a reservation was created. No physical first-attempt upload; second operation succeeded. Cause of reset unconfirmed; byte accounting held both reservations safely. Prioritize idempotent retry with persistent operation ID and automated reservation cleanup before production.
+- Manual recovery and signed URL refresh remain operator/user driven; FFprobe video acceptance/production runtime remains outstanding. Do not infer full video or production readiness from photo-only pilot.
+- Legacy public-media paths are not reconciled/registered by photo pilot. Whole-gallery deletion lifecycle, retained-preview pruning and operational automation remain production tasks.
+- Proceed to V2.3.7 public website, portfolio and service media with private drafts separated from explicitly published derivatives, registry/quota integration and unpublish/delete reconciliation. No broad R2 activation or full inventory attestation until migration/reconciliation and release gates pass.
