@@ -187,6 +187,8 @@ export default function GalleryDetails() {
     const [gallery, setGallery] = useState(null);
     const [r2UploadsEnabled,setR2UploadsEnabled]=useState(false);
     const [r2VideosEnabled,setR2VideosEnabled]=useState(false);
+    const [r2Pilot,setR2Pilot]=useState(null);
+    const [r2PilotPaused,setR2PilotPaused]=useState(false);
     const [client, setClient] = useState(null);
     const [booking, setBooking] = useState(null);
     const [media, setMedia] = useState([]);
@@ -284,6 +286,8 @@ export default function GalleryDetails() {
             setGallery(payload.gallery);
             setR2UploadsEnabled(payload.r2UploadsEnabled === true);
             setR2VideosEnabled(payload.r2VideosEnabled === true);
+            setR2Pilot(payload.r2Pilot || null);
+            setR2PilotPaused(payload.r2PilotPaused === true);
             setClient(payload.client || null);
             setBooking(payload.booking || null);
             const mediaData = payload.media;
@@ -417,6 +421,7 @@ export default function GalleryDetails() {
     // Upload media
     // ------------------------------------------------------------
     const handleMediaUpload = async (event) => {
+        if(r2PilotPaused){event.target.value='';return;}
         const selectedFiles = Array.from(
             event.target.files || []
         );
@@ -495,6 +500,8 @@ export default function GalleryDetails() {
                     if (isVideo && !r2VideosEnabled) throw new Error('R2 video uploads are not enabled yet.');
                     const result=await apiUploadR2GalleryPhoto(gallery.gallery_id,file);
                     const refreshed=await apiGetPhotographerGallery(gallery.gallery_id);
+                    setR2Pilot(refreshed.r2Pilot || null);
+                    setR2PilotPaused(refreshed.r2PilotPaused === true);
                     const item=refreshed.media?.find(m=>m.media_id===result.mediaId);
                     if (!item) throw new Error('Media saved; refresh the gallery to view it.');
                     setMedia(current=>[item,...current.filter(m=>m.media_id!==item.media_id)]);
@@ -728,6 +735,11 @@ export default function GalleryDetails() {
                 )
             );
 
+            if(mediaItem.storage_provider==='r2'){
+                const refreshed=await apiGetPhotographerGallery(gallery_id);
+                setR2Pilot(refreshed.r2Pilot || null);
+                setR2PilotPaused(refreshed.r2PilotPaused === true);
+            }
             setSuccess(
                 "Media item deleted successfully."
             );
@@ -1071,6 +1083,15 @@ export default function GalleryDetails() {
                 </section>
 
                 <section className="gallery-details-media-section photographer-gallery-media-section">
+                    {r2Pilot && (
+                        <div className="gallery-upload-status" role="status">
+                            <div>
+                                <strong>R2 photo pilot — test gallery only</strong>
+                                <span>{((r2Pilot.registered_bytes+r2Pilot.reserved_bytes)/1048576).toFixed(2)} / {(r2Pilot.limit_bytes/1048576).toFixed(0)} MiB allocated (includes temporary objects). Full storage inventory remains unmeasured.</span>
+                            </div>
+                        </div>
+                    )}
+                    {r2PilotPaused && <div className="gallery-upload-status" role="status"><div><strong>R2 photo pilot paused</strong><span>New media uploads are disabled for this gallery.</span></div></div>}
                     <div className="gallery-details-section-heading">
                         <div>
                             <span className="gallery-details-section-eyebrow">Gallery</span>
@@ -1094,7 +1115,7 @@ export default function GalleryDetails() {
                                 accept={[...ALLOWED_PHOTO_TYPES, ...(!r2UploadsEnabled||r2VideosEnabled?ALLOWED_VIDEO_TYPES:[])].join(",")}
                                 multiple
                                 onChange={handleMediaUpload}
-                                disabled={uploading}
+                                disabled={uploading || r2PilotPaused}
                                 className="photographer-gallery-file-input"
                             />
 
@@ -1102,7 +1123,7 @@ export default function GalleryDetails() {
                                 type="button"
                                 className="gallery-details-button primary"
                                 onClick={openFilePicker}
-                                disabled={uploading || deletingGallery}
+                                disabled={uploading || deletingGallery || r2PilotPaused}
                             >
                                 <BiUpload aria-hidden="true" />
                                 {uploading ? "Uploading..." : "Upload Media"}
@@ -1133,7 +1154,7 @@ export default function GalleryDetails() {
                                 type="button"
                                 className="gallery-details-button primary"
                                 onClick={openFilePicker}
-                                disabled={uploading || deletingGallery}
+                                disabled={uploading || deletingGallery || r2PilotPaused}
                             >
                                 <BiUpload aria-hidden="true" />
                                 Upload Media
