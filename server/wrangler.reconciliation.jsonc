@@ -1,0 +1,48 @@
+{
+  "name": "lensflow-v2-storage-reconciliation",
+  "account_id": "4dd6a7ecf484f3c22b325d1ee0e5fc47",
+  "main": "workers/storage-reconciliation.js",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "hyperdrive": [
+    {
+      "binding": "RECONCILIATION_DB",
+      "id": "1b8c1d295e074d1c9e52ae8c2f2e16c5"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PRIVATE_MEDIA",
+      "bucket_name": "lensflow-v2-private-media"
+    },
+    {
+      "binding": "PUBLIC_MEDIA",
+      "bucket_name": "lensflow-v2-public-media"
+    }
+  ],
+  "vars": {
+    "RECONCILIATION_ENABLED": "false",
+    "RECONCILIATION_DIAGNOSTIC": "true",
+    "RECONCILIATION_MODE": "online",
+    "RECONCILIATION_NO_SHARED_MEDIA_CACHE": "true",
+    "RECONCILIATION_PHOTOGRAPHER_ID": "c1175fd3-31cf-406e-9bf1-ac66d7c2fbcc"
+  },
+  "triggers": {
+    "crons": []
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true
+    }
+  }
+}
