@@ -44,6 +44,8 @@ export default function Portfolio() {
 
   const [portfolioItems, setPortfolioItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [r2Mode,setR2Mode]=useState('legacy');
+  const [updatingId,setUpdatingId]=useState(null);
   const [error, setError] = useState("");
 
   const [photographerId, setPhotographerId] = useState(null);
@@ -73,6 +75,7 @@ export default function Portfolio() {
 
       const response = await apiListPhotographerPortfolio();
       setPhotographerId(response.photographer_id);
+      setR2Mode(response.r2Mode || 'legacy');
       const data = response.items;
 
       /*
@@ -303,11 +306,20 @@ export default function Portfolio() {
      TOGGLE PUBLISHED
   ========================================== */
 
-  async function togglePublished(item) {
+  async function togglePublished(item, retry=false) {
+    if(r2Mode==='paused'||updatingId)return;
+    const next=retry?true:!item.published;
+    if(item.storage_provider==='r2'&&next&&!window.confirm('Approve publication of this portfolio photograph? Public R2 delivery remains disabled until the delivery milestone.'))return;
+    setUpdatingId(item.portfolio_id);
     try {
       setError("");
 
-      const data = await apiUpdatePortfolioItem(item.portfolio_id, { published: !item.published });
+      const data = await apiUpdatePortfolioItem(item.portfolio_id, {published:next,...(item.storage_provider==='r2'?{confirm:true}:{})});
+      if(item.storage_provider==='r2'){
+        await loadPortfolio();
+        if(data.publicationPending)setError('Portfolio saved, but publication requires reconciliation.');
+        return;
+      }
 
       setPortfolioItems(
         (currentItems) =>
@@ -333,7 +345,7 @@ export default function Portfolio() {
         err.message ||
           "Unable to update the portfolio item."
       );
-    }
+    }finally{setUpdatingId(null);}
   }
 
   /* =========================================
@@ -341,7 +353,7 @@ export default function Portfolio() {
   ========================================== */
 
   async function handleDelete() {
-    if (!deleteItem) {
+    if (!deleteItem||r2Mode==='paused'||updatingId) {
       return;
     }
 
@@ -441,6 +453,7 @@ export default function Portfolio() {
 
         <button
           className="portfolio-primary-button"
+          disabled={r2Mode==='paused'}
           onClick={() =>
             navigate(
               "/photographer/portfolio/new"
@@ -456,6 +469,8 @@ export default function Portfolio() {
           ERROR MESSAGE
       ========================== */}
 
+      {r2Mode==='paused'&&<p role="status">Portfolio media changes are paused until migration is approved.</p>}
+      {r2Mode==='r2'&&<p role="status">R2 portfolio — private drafts and approved derivatives. Public delivery is not yet enabled. Reload to renew previews.</p>}
       {error && (
         <div className="portfolio-error">
           <div>
@@ -564,6 +579,7 @@ export default function Portfolio() {
 
           <button
             className="portfolio-primary-button"
+          disabled={r2Mode==='paused'}
             onClick={() =>
               navigate(
                 "/photographer/portfolio/new"
@@ -681,7 +697,7 @@ export default function Portfolio() {
 
                     <div className="portfolio-card-image">
 
-                      {item.thumbnail_url ||
+                      {item.preview_url || item.thumbnail_url ||
                       item.media_url ? (
                         <img
                           src={
@@ -729,9 +745,9 @@ export default function Portfolio() {
                             : "draft"
                         }`}
                       >
-                        {item.published
-                          ? "Published"
-                          : "Draft"}
+                        {item.storage_provider==='r2'&&item.published
+                           ? item.publicationVisible?'Approved derivative':'Awaiting publication'
+                           : item.published?"Published":"Draft"}
                       </div>
 
                     </div>
@@ -784,7 +800,7 @@ export default function Portfolio() {
 
                       <div className="portfolio-card-actions">
 
-                        <button
+                        {item.storage_provider!=='r2'&&<button
                           className="portfolio-action-button"
                           onClick={() =>
                             navigate(
@@ -793,7 +809,7 @@ export default function Portfolio() {
                           }
                         >
                           Edit
-                        </button>
+                        </button>}
 
                         <button
                           className={`portfolio-action-button ${
@@ -801,6 +817,7 @@ export default function Portfolio() {
                               ? "unpublish"
                               : "publish"
                           }`}
+                          disabled={r2Mode==='paused'||Boolean(updatingId)||deleting}
                           onClick={() =>
                             togglePublished(
                               item
@@ -812,7 +829,9 @@ export default function Portfolio() {
                             : "Publish"}
                         </button>
 
+                        {item.storage_provider==='r2'&&item.published&&item.publicationPending&&<button type="button" className="portfolio-action-button" disabled={r2Mode==='paused'||Boolean(updatingId)} onClick={()=>togglePublished(item,true)}>Retry publication</button>}
                         <button
+                          disabled={r2Mode==='paused'||Boolean(updatingId)||deleting}
                           className="portfolio-action-button danger"
                           onClick={() =>
                             setDeleteItem(
