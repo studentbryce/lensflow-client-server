@@ -25,28 +25,36 @@ export function createScheduledHandler({createClient=options=>new pg.Client(opti
   if(!enabled&&!diagnostic)return;
   if(enabled&&diagnostic)throw Error('CONFLICTING_RECONCILIATION_MODES');
   if(env.RECONCILIATION_MODE!=='online'||env.RECONCILIATION_NO_SHARED_MEDIA_CACHE!=='true'||env.RECONCILIATION_PHOTOGRAPHER_ID!==expectedTenant)throw Error('ONLINE_SCOPE_REQUIRED');
-  let client;
+  let client,failure;
   try{
    client=createClient({connectionString:env.RECONCILIATION_DB.connectionString,connectionTimeoutMillis:5000,query_timeout:10000});
    await client.connect();
    if(diagnostic){
     log({reconciliation_diagnostic:await checkReconciliationConnectivity(client,env)});
-    return;
+   }else{
+    const repository=createReconciliationRepository((sql,args)=>client.query(sql,args),{mode:'online'});
+    const bucket=o=>o.bucket==='lensflow-v2-public-media'?env.PUBLIC_MEDIA:env.PRIVATE_MEDIA;
+    const provider={head:o=>bucket(o).head(o.key),remove:o=>bucket(o).delete(o.key)};
+    const result=await runStorageReconciliation({repository,provider,photographerId:expectedTenant,mode:'online'});
+    log({reconciliation:result});
+    if(result.retry||result.uncertain)throw Error('RECONCILIATION_RETRY_REQUIRED');
    }
-   const repository=createReconciliationRepository((sql,args)=>client.query(sql,args),{mode:'online'});
-   const bucket=o=>o.bucket==='lensflow-v2-public-media'?env.PUBLIC_MEDIA:env.PRIVATE_MEDIA;
-   const provider={head:o=>bucket(o).head(o.key),remove:o=>bucket(o).delete(o.key)};
-   const result=await runStorageReconciliation({repository,provider,photographerId:expectedTenant,mode:'online'});
-   log({reconciliation:result});
-   if(result.retry||result.uncertain)throw Error('RECONCILIATION_RETRY_REQUIRED');
   }catch(error){
    // Never log raw provider, driver errors, SQL arguments or credentials.
    const code=['DIAGNOSTIC_DATABASE_MISMATCH','RECONCILIATION_RETRY_REQUIRED'].includes(error?.message)?error.message:diagnostic?'RECONCILIATION_DIAGNOSTIC_FAILED':'RECONCILIATION_RUN_FAILED';
    log({reconciliation_error:code});
-   throw Error(code);
+   // Intentionally omit the raw cause: the platform may serialize it in logs.
+   failure=new Error(code);
   }finally{
-   if(client){try{await client.end();}catch{log({reconciliation_error:'DATABASE_CONNECTION_CLOSE_FAILED'});throw Error('DATABASE_CONNECTION_CLOSE_FAILED');}}
+   if(client){
+    try{await client.end();}catch{
+     log({reconciliation_error:'DATABASE_CONNECTION_CLOSE_FAILED'});
+     // Keep the primary failure if the close operation also fails.
+     failure??=new Error('DATABASE_CONNECTION_CLOSE_FAILED');
+    }
+   }
   }
+  if(failure)throw failure;
  };
 }
 export default {scheduled:createScheduledHandler()};
