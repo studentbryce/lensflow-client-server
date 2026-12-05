@@ -40,8 +40,8 @@ export async function getWebsite(db, userId) {
         read(db.rpc('get_public_reviews', { p_photographer_id: pid }), 'Unable to load reviews.'),
         read(db.from('website_featured_reviews').select('review_id,display_order').eq('photographer_id', pid).order('display_order', { ascending: true }), 'Unable to load featured reviews.')]);
     const mediaMode=await websiteMediaMode(pid,userId);
-    const r2Media=await websiteMediaPresentation(pid,mediaMode);
-    return { profile, settings, about, r2Media, approved_reviews: reviews || [], featured_review_ids: (featured || []).map(x => x.review_id) };
+    const r2Media=mediaMode.mode==='legacy'?{}:{r2Media:await websiteMediaPresentation(pid,mediaMode)};
+    return { profile, settings, about, ...r2Media, approved_reviews: reviews || [], featured_review_ids: (featured || []).map(x => x.review_id) };
 }
 
 // Helper function to save the photographer's website settings, including profile, settings, about section, and featured review IDs
@@ -53,7 +53,7 @@ export async function saveWebsite(db, userId, body) {
     if(mediaMode.mode==='legacy'&&media_assets!==undefined)fail(400,'INVALID_FIELDS','R2 media is not enabled.');
     if(mediaMode.mode==='r2'){
       obj(media_assets,['hero','about']);
-      for(const slot of ['hero','about'])if(!Object.hasOwn(media_assets,slot)||(media_assets[slot]!==null&&media_assets[slot]!=='keep'&&!UUID.test(String(media_assets[slot]))))fail(400,'INVALID_ID','Invalid website image selection.');
+      for(const slot of ['hero','about'])if(!Object.hasOwn(media_assets,slot)||(media_assets[slot]!==null&&media_assets[slot]!=='keep'&&(typeof media_assets[slot]!=='string'||!UUID.test(media_assets[slot]))))fail(400,'INVALID_ID','Invalid website image selection.');
       if(legacyBody.settings?.hero_image_url||legacyBody.about?.image_url)fail(400,'INVALID_URL','Private website images must use draft IDs.');
     }
     const b=validateWebsite(legacyBody);
