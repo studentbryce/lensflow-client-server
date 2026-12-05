@@ -10,7 +10,7 @@ import {randomUUID} from 'node:crypto';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isId=v=>typeof v==='string'&&UUID.test(v);
-const isSlot=v=>['hero','about','portfolio'].includes(v);
+const isSlot=v=>['hero','about','portfolio','service','logo','profile'].includes(v);
 const types=['image/jpeg','image/png','image/webp'];
 export function websiteMediaConfigured(pid,env=process.env){
   return isId(pid)&&pid===env.R2_WEBSITE_MEDIA_PHOTOGRAPHER_ID;
