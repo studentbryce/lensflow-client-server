@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import InvoiceDocument from "../../components/invoices/InvoiceDocument";
@@ -17,6 +18,7 @@ export default function InvoiceDetails() {
 }
 
 function InvoiceDetailsContent({ invoice_id, user }) {
+    const confirmAction=useConfirmAction();
     const navigate = useNavigate();
 
     const [invoice, setInvoice] = useState(null);
@@ -79,7 +81,7 @@ function InvoiceDetailsContent({ invoice_id, user }) {
     }
 
     async function handleMarkAsPaid() {
-        if (!invoice || actionLoading || !window.confirm("Are you sure you want to mark this invoice as paid?")) return;
+        if (!invoice || actionLoading || !(await confirmAction("Are you sure you want to mark this invoice as paid?",{title:"Mark invoice as paid",confirmLabel:"Mark as paid",variant:"warning"}))) return;
         try {
             setActionLoading(true);
             setError("");
@@ -121,7 +123,7 @@ function InvoiceDetailsContent({ invoice_id, user }) {
 
     async function handleDelete() {
         if (!invoice || actionLoading) return;
-        if (!window.confirm(`Are you sure you want to delete invoice ${invoice.invoice_number}? This action cannot be undone.`)) return;
+        if (!(await confirmAction(`Are you sure you want to delete invoice ${invoice.invoice_number}? This action cannot be undone.`,{title:"Delete invoice",confirmLabel:"Delete invoice",variant:"danger"}))) return;
         try {
             setActionLoading(true);
             setError("");
