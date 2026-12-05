@@ -6,6 +6,7 @@ import {
 } from "react-icons/bi";
 
 import { supabase } from "../../lib/supabaseClient"; // Storage uploads only; database writes use Express.
+import { apiUploadWebsiteR2Image } from "../../services/photographerWebsiteApi";
 import { apiGetPhotographerServicesContext, apiCreatePhotographerService } from "../../services/photographerServicesApi";
 
 import "./NewService.css";
@@ -50,6 +51,7 @@ export default function NewService() {
         useState("");
 
     const submitLock = useRef(false);
+    const r2Upload=useRef(null);
 
     function clearMessages() {
         setError("");
@@ -249,6 +251,23 @@ export default function NewService() {
             // The API resolves the authenticated photographer, never trust a supplied owner ID.
             const { data: context } = await apiGetPhotographerServicesContext();
             const photographerId = context.photographer_id;
+            if(context.r2Mode==='paused')throw new Error('Service media migration is paused.');
+            if(context.r2Mode==='r2'){
+                if(imageFile&&formData.is_active&&!window.confirm('Approve this service image for linked booking clients and the public website when visible?'))return;
+                let assetId=null;
+                if(imageFile){
+                    if(r2Upload.current?.file!==imageFile)r2Upload.current={file:imageFile,operationKey:crypto.randomUUID()};
+                    const op=r2Upload.current;
+                    if(!op.assetId)op.assetId=(await apiUploadWebsiteR2Image('service',imageFile,op.operationKey)).assetId;
+                    if(!op.assetId)throw new Error('Private image draft unavailable.');
+                    assetId=op.assetId;
+                }
+                const {data}=await apiCreatePhotographerService({name,description:description||null,price,duration_minutes:duration,deposit_amount:deposit,is_active:formData.is_active,image_asset_id:assetId,confirm:true});
+                if(!data)throw new Error('The service could not be created.');
+                setSuccess(data.publicationPending?'Service saved; image publication needs reconciliation.':'Service saved successfully.');
+                setTimeout(()=>navigate('/photographer/services'),700);
+                return;
+            }
 
             // =================================================
             // Upload service image
