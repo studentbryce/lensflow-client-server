@@ -11,7 +11,7 @@ const slots=['service','logo','profile'];
 const fail=(status,code,message)=>{throw new BookingRequestError(status,code,message);};
 function safeError(error){
  if(error instanceof BookingRequestError)throw error;
- const errors={DRAFT_NOT_FOUND:[404,'Image draft unavailable.'],SERVICE_NOT_FOUND:[404,'Service not found.'],STORAGE_INVENTORY_UNVERIFIED:[409,'Storage migration is not approved.'],SUBSCRIPTION_QUOTA_EXCEEDED:[409,'Subscription resource limit reached.'],PUBLICATION_CONFIRMATION_REQUIRED:[400,'Confirm image publication.'],PUBLICATION_RECONCILIATION_REQUIRED:[409,'An image publication requires reconciliation.'],INVALID_DEPOSIT:[400,'Deposit cannot exceed price.'],INVALID_PUBLIC_MEDIA:[400,'Invalid image selection.']};
+ const errors={DRAFT_NOT_FOUND:[404,'Image draft unavailable.'],SERVICE_NOT_FOUND:[404,'Service not found.'],STORAGE_INVENTORY_UNVERIFIED:[409,'Storage migration is not approved.'],SUBSCRIPTION_QUOTA_EXCEEDED:[409,'Subscription resource limit reached.'],STORAGE_PHYSICAL_CAPACITY_EXCEEDED:[409,'Image processing is temporarily at capacity. Retry after storage cleanup.'],PUBLICATION_CONFIRMATION_REQUIRED:[400,'Confirm image publication.'],PUBLICATION_RECONCILIATION_REQUIRED:[409,'An image publication requires reconciliation.'],INVALID_DEPOSIT:[400,'Deposit cannot exceed price.'],INVALID_PUBLIC_MEDIA:[400,'Invalid image selection.']};
  const code=Object.hasOwn(errors,error?.message)?error.message:Object.hasOwn(errors,error?.code)?error.code:'BUSINESS_MEDIA_FAILED';
  const [status,message]=errors[code]??[502,'Business media operation could not complete. Refresh to check its status.'];
  fail(status,code,message);
