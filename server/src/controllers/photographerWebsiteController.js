@@ -1,5 +1,6 @@
 import { createUserSupabaseClient } from '../config/supabaseUser.js';
 import { beginWebsiteMediaUpload,finalizeWebsiteMediaUpload } from '../services/websiteR2MediaService.js';
+import {importPortfolioDraft} from '../services/portfolioR2MediaService.js';
 import { createWebsiteHandler } from './photographerWebsiteHandler.js';
 import {
   getWebsite, saveWebsite, listPortfolio, portfolioOptions,
@@ -21,3 +22,5 @@ export const reorderPortfolioHandler = wrap(reorderPortfolio, { mode: 'body' });
 
 export const beginWebsiteMediaUploadHandler=wrap(beginWebsiteMediaUpload,{mode:'body'});
 export const finalizeWebsiteMediaUploadHandler=wrap(finalizeWebsiteMediaUpload,{mode:'item'});
+
+export const importPortfolioDraftHandler=wrap(importPortfolioDraft,{mode:'body'});
