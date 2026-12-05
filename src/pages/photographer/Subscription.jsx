@@ -36,6 +36,14 @@ export default function Subscription() {
     }).catch(err=>{if(!controller.signal.aborted)setSnapshot({retry,error:err.message||'Unable to load subscription.'});});
     return ()=>controller.abort();
   },[retry,token]);
+  // Navigation back to this page reloads usage; returning to a visible tab
+  // also refreshes the current committed snapshot without polling.
+  useEffect(()=>{
+    const refresh=()=>{if(document.visibilityState==='visible'&&!lock.current)setRetry(n=>n+1);};
+    document.addEventListener('visibilitychange',refresh);
+    window.addEventListener('focus',refresh);
+    return ()=>{document.removeEventListener('visibilitychange',refresh);window.removeEventListener('focus',refresh);};
+  },[]);
   async function redeem(event) {
     event.preventDefault();
     if(lock.current)return;
@@ -72,7 +80,11 @@ export default function Subscription() {
           return <article className="subscription-metric" key={key}><div className="subscription-line"><h3>{label}</h3><span className={'subscription-status '+metric.status}>{statusLabels[metric.status]??'Unknown'}</span></div>
             <p className="subscription-amount"><strong>{formatResourceValue(key,metric.used)}</strong> / {formatResourceValue(key,metric.limit)}</p>
             {!unknown&&pct!=null&&<progress aria-label={label+' usage'} max={100} value={Math.min(100,Math.max(0,pct))} className={metric.status}/>}
-            <p>{unknown?'Storage inventory is pending; remaining capacity is unknown.':formatResourceValue(key,metric.remaining)+' remaining'}</p>
+            <p>{unknown?'Storage inventory is pending; remaining capacity is unknown.':formatResourceValue(key,metric.remaining)+(key==='storage_bytes'?' available for new uploads':' remaining')}</p>
+            {key==='storage_bytes'&&metric.accounting_model==='retained_media_v2'&&!unknown&&<>
+              {metric.pending_upload_bytes>0&&<p className="subscription-pending-upload" role="status">{formatResourceValue(key,metric.pending_upload_bytes)} uploading (not yet stored)</p>}
+              <small>Only saved media counts toward used storage. Temporary processing copies are not included.</small>
+            </>}
             {key==='monthly_bookings'&&metric.resets_at&&<small>Resets {date(metric.resets_at)} (local time)</small>}
           </article>;
         })}
