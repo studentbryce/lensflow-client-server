@@ -135,6 +135,7 @@ export async function getPhotographerGallery(db,userId,id) {
   const mode=await galleryUploadMode({userId,galleryId:id});
   return {photographer_id:p.photographer_id,gallery,client,booking,media:enriched,
     ...(['full','pilot'].includes(mode.mode)?{r2UploadsEnabled:true,r2VideosEnabled:mode.mode==='full'&&r2GalleryVideosEnabled()}:{}),
+    ...(['pilot','full'].includes(mode.mode)&&process.env.ENABLE_MEDIA_PREVIEW_REGENERATION==='true'?{r2PreviewRegenerationEnabled:true}:{}),
     ...(mode.mode==='pilot'?{r2Pilot:mode.pilot}:{}),...(mode.mode==='paused'?{r2PilotPaused:true}:{})};
 }
 
