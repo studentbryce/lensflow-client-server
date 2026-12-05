@@ -21,3 +21,6 @@ export async function apiUploadWebsiteR2Image(slot,file,operationKey){
 }
 
 export const apiImportPortfolioDraft=body=>apiFetch(base+'/portfolio/import-draft',{method:'POST',body:JSON.stringify(body)}).then(r=>r.data);
+
+export const apiGetBusinessBranding=()=>apiFetch(base+'/branding').then(r=>r.data);
+export const apiSaveBusinessBranding=body=>apiFetch(base+'/branding',{method:'PUT',body:JSON.stringify(body)}).then(r=>r.data);
