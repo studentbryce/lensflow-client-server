@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import {
     useCallback,
     useEffect,
@@ -178,6 +179,7 @@ const sanitiseFileName = (fileName) => {
 };
 
 export default function GalleryDetails() {
+    const confirmAction=useConfirmAction();
     const { gallery_id } = useParams();
     const navigate = useNavigate();
     const { user } = useAuth();
@@ -711,7 +713,7 @@ export default function GalleryDetails() {
     // or overwrite an original. Use a fresh authorized gallery response.
     const handleRegeneratePreview = async (mediaItem) => {
         if (!r2PreviewRegenerationEnabled || r2PilotPaused || uploading || deletingGallery || deletingMediaId || retryingPreviewId || mediaItem.storage_provider !== 'r2' || mediaItem.media_type !== 'image' || !mediaItem.thumbnail_path) return;
-        if (!window.confirm('Regenerate this watermarked preview using your current business name? The original stays unchanged and the previous preview is retained against your storage allocation.')) return;
+        if (!(await confirmAction('Regenerate this watermarked preview using your current business name? The original stays unchanged and the previous preview is retained against your storage allocation.',{title:'Regenerate preview',confirmLabel:'Regenerate',variant:'warning'}))) return;
         setRetryingPreviewId(mediaItem.media_id);
         setError("");
         setSuccess("");
@@ -742,8 +744,8 @@ export default function GalleryDetails() {
     const handleDeleteMedia = async (
         mediaItem
     ) => {
-        const confirmed = window.confirm(
-            `Are you sure you want to delete "${mediaItem.file_name}"? This action cannot be undone.`
+        const confirmed = await confirmAction(
+            `Are you sure you want to delete "${mediaItem.file_name}"? This action cannot be undone.`,{title:'Delete photograph or video',confirmLabel:'Delete media',variant:'danger'}
         );
 
         if (!confirmed) return;
@@ -801,8 +803,8 @@ export default function GalleryDetails() {
             return;
         }
 
-        const confirmed = window.confirm(
-            `Are you sure you want to permanently delete the gallery "${gallery.name}"?\n\nAll media associated with this gallery will also be deleted.\n\nThis action cannot be undone.`
+        const confirmed = await confirmAction(
+            `Are you sure you want to permanently delete the gallery "${gallery.name}"?\n\nAll media associated with this gallery will also be deleted.\n\nThis action cannot be undone.`,{title:'Delete gallery',confirmLabel:'Delete gallery',variant:'danger'}
         );
 
         if (!confirmed) return;
