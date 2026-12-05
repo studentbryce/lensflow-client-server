@@ -28,3 +28,18 @@ test('repository passes explicit online mode on all operations',async()=>{
  assert.deepEqual(calls.map(c=>c.params),[[pid,'online'],[pid,'draft',id,token,'DELETE_UNVERIFIED','online'],[pid,'online']]);
  assert.throws(()=>createReconciliationRepository(()=>{},{mode:'unknown'}),/INVALID_JOB/);
 });
+
+test('online website staging cleanup requires explicit exact-key claim',async()=>{
+ const j=job('website_stage',false);j.stage_recheck=false;
+ const f=fixture(j);assert.equal((await f.run()).completed,1);assert.deepEqual(f.events,[['head'],['remove'],['head'],['finish',null]]);
+});
+test('late arriving terminal gallery stage is removed with same exact-key contract',async()=>{
+ const j=job('gallery_stage',false);j.stage_recheck=true;j.objects[0].key=pid+'/staging/'+id;
+ const f=fixture(j);assert.equal((await f.run()).completed,1);assert.deepEqual(f.events,[['head'],['remove'],['head'],['finish',null]]);
+});
+test('online staging cannot include a canonical original or additional preview',async()=>{
+ const j=job('gallery_stage',false);j.stage_recheck=false;j.objects[0].key=pid+'/'+id+'/original.png';
+ const f=fixture(j);assert.equal((await f.run()).retry,1);assert.deepEqual(f.events,[['finish','INVALID_JOB']]);
+ const multi=job('gallery_stage',false);multi.stage_recheck=false;multi.objects[0].key=pid+'/staging/'+id;multi.objects.push({...multi.objects[0],key:pid+'/'+id+'/previews/'+id+'.webp'});
+ const g=fixture(multi);assert.equal((await g.run()).retry,1);assert.deepEqual(g.events,[['finish','INVALID_JOB']]);
+});
