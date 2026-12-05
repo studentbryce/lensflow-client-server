@@ -68,7 +68,10 @@ export async function openR2Storage(env=process.env){
   const client=new sdk.S3Client({
     endpoint:config.endpoint,region:config.region,credentials:config.credentials,
     forcePathStyle:true,requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',
-    maxAttempts:3
+    // Never retry an ambiguous provider write automatically. A committed
+    // immutable object must have one acknowledged write attempt. Failed or
+    // ambiguous requests remain in the existing reconciliation lifecycle.
+    maxAttempts:1
   });
   return createR2Adapter({client,commands:sdk,sign:getSignedUrl,config});
 }
