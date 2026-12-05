@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -28,6 +29,7 @@ export default function EditService() {
 }
 
 function EditServiceContent({ service_id }) {
+  const confirmAction=useConfirmAction();
   const navigate = useNavigate();
 
   const [service, setService] =
@@ -458,7 +460,7 @@ function EditServiceContent({ service_id }) {
       const photographerId = service.photographer_id;
       if(service.r2Mode==='paused')throw new Error('Service media migration is paused.');
       if(service.r2Mode==='r2'){
-        if(formData.is_active&&(imageFile||(!service.is_active&&service.imageAssetId)||service.publicationPending)&&!window.confirm('Approve this service image for linked booking clients and the public website when visible?'))return;
+        if(formData.is_active&&(imageFile||(!service.is_active&&service.imageAssetId)||service.publicationPending)&&!(await confirmAction('Approve this service image for linked booking clients and your public website when visible?',{title:'Approve service image',confirmLabel:'Approve image'})))return;
         const changes={name,description:description||null,price,duration_minutes:duration,deposit_amount:deposit,is_active:formData.is_active,confirm:true};
         if(imageFile){
           if(r2Upload.current?.file!==imageFile||r2Upload.current?.serviceId!==service_id)r2Upload.current={file:imageFile,serviceId:service_id,operationKey:crypto.randomUUID()};
