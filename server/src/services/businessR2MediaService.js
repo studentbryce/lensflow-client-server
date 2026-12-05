@@ -100,9 +100,12 @@ export async function saveR2Service(pid,userId,serviceId,changes,selection){
   if(Object.hasOwn(selection,'image_asset_id')&&selection.image_asset_id!==null&&!isUuid(selection.image_asset_id))fail(400,'INVALID_PUBLIC_MEDIA','Invalid service image.');
   if(Object.hasOwn(selection,'confirm')&&typeof selection.confirm!=='boolean')fail(400,'INVALID_PUBLIC_MEDIA','Invalid image approval.');
   const item=await runtime(userId)('save_service',{slot:'service',entityId:serviceId,changes,...(Object.hasOwn(selection,'image_asset_id')?{assetId:selection.image_asset_id}:{}),confirm:selection.confirm===true});
-  const pending=await prepareBusinessPublications(pid,userId,{slot:'service',entityId:item.service_id});
-  const [view]=await presentBusinessServices(pid,userId,[item],'r2');
-  return {...view,publicationPending:pending.length>0||Boolean(view.publicationPending)};
+  // A committed business record must not be reported as an uncommitted save
+  // if publication or signing subsequently fails.
+  let pending=false,view={...item,r2Mode:'r2'};
+  try{pending=(await prepareBusinessPublications(pid,userId,{slot:'service',entityId:item.service_id})).length>0;}catch{pending=true;}
+  try{[view]=await presentBusinessServices(pid,userId,[item],'r2');}catch{pending=true;}
+  return {...view,publicationPending:pending||Boolean(view.publicationPending)};
  }catch(error){safeError(error);}
 }
 export function serviceDerivativeKey(pid,row){
