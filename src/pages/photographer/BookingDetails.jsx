@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { apiDeleteBooking, apiGetBookingById, apiGetBookingRelated, apiUpdateBooking, apiUpdateBookingStatus } from "../../services/bookingApi";
@@ -12,6 +13,7 @@ export default function BookingDetails() {
 }
 
 function BookingDetailsContent({ booking_id }) {
+  const confirmAction=useConfirmAction();
   const navigate = useNavigate();
 
   const [booking, setBooking] = useState(null);
@@ -129,9 +131,9 @@ function BookingDetailsContent({ booking_id }) {
       setError("This booking has an invoice or gallery and cannot be deleted.");
       return;
     }
-    const confirmed = window.confirm(
+    const confirmed = await confirmAction(
       "Permanently delete this booking? This cannot be undone. " +
-      "Only delete COMP.7214 test records during testing."
+      "Only delete COMP.7214 test records during testing.",{title:"Delete booking",confirmLabel:"Delete booking",variant:"danger"}
     );
     if (!confirmed) return;
 
@@ -153,8 +155,8 @@ function BookingDetailsContent({ booking_id }) {
   async function updateBookingStatus(newStatus) {
     if (!booking) return;
 
-    const confirmed = window.confirm(
-      `Are you sure you want to mark this booking as ${newStatus}?`
+    const confirmed = await confirmAction(
+      `Are you sure you want to mark this booking as ${newStatus}?`,{title:"Update booking status",confirmLabel:"Update status"}
     );
 
     if (!confirmed) return;
