@@ -1372,6 +1372,7 @@ export default function NewBooking() {
 
               {service && (
                 <div className="client-new-booking-service-info">
+                  {service.image_url&&<img src={service.image_url} alt={service.name||"Service photograph"} referrerPolicy="no-referrer" style={{width:"100%",maxHeight:200,objectFit:"cover",borderRadius:8}}/>}
 
                   {service.description && (
                     <p>
