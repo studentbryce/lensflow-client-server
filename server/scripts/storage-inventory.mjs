@@ -1,5 +1,5 @@
 // Operator-only, read-only inventory report. Output contains private object keys.
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {classifyStorageInventory} from '../src/storage/storageInventory.js';
 import {loadR2Config} from '../src/config/storageConfig.js';
 
@@ -34,14 +34,20 @@ async function collectR2(){
 }
 try{
  const [snapshotPath,listingPath,...extra]=process.argv.slice(2);
- if(!snapshotPath||!listingPath||extra.length||process.env.VERCEL==='1'||process.env.NODE_ENV==='production')throw Error('INVALID_ARGUMENTS');
+ const outputPath=extra.length===2&&extra[0]==='--output'?extra[1]:null;
+ if(!snapshotPath||!listingPath||(extra.length&&!outputPath)||process.env.VERCEL==='1'||process.env.NODE_ENV==='production')throw Error('INVALID_ARGUMENTS');
  const raw=await readJson(snapshotPath);
  const snapshot=Array.isArray(raw)&&raw.length===1?raw[0].snapshot:raw.snapshot??raw;
  if(snapshot?.project_ref!=='dlkgkjhshybzhydfarhg')throw Error('INVALID_PROJECT');
  const listings=listingPath==='--r2'?await collectR2():await readJson(listingPath);
  const report=classifyStorageInventory(snapshot,listings);
- console.log(JSON.stringify(report,null,2));
+ const json=JSON.stringify(report,null,2)+'\n';
+ if(outputPath){
+  // Never overwrite an existing report or input file. Keep private evidence local.
+  await writeFile(outputPath,json,{encoding:'utf8',flag:'wx',mode:0o600});
+  console.log('Storage inventory report saved.');
+ }else process.stdout.write(json);
 }catch{
- console.error('Storage inventory failed. Check local inputs, project and read-only provider access.');
+ console.error('Storage inventory failed. Check local inputs, project, read-only provider access and whether the output file already exists.');
  process.exitCode=1;
 }
