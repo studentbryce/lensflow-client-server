@@ -1,5 +1,6 @@
 import { BookingRequestError } from './bookingCreateService.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
+import { websiteMediaMode,websiteMediaPresentation,saveR2Website } from './websiteR2MediaService.js';
 
 const fail = (status, code, message) => { throw new BookingRequestError(status, code, message); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,17 +39,30 @@ export async function getWebsite(db, userId) {
         read(db.from('website_content').select('content_id,title,content,image_url').eq('photographer_id', pid).eq('section', 'about').order('display_order', { ascending: true }).order('created_at', { ascending: true }).limit(1).maybeSingle(), 'Unable to load about section.'),
         read(db.rpc('get_public_reviews', { p_photographer_id: pid }), 'Unable to load reviews.'),
         read(db.from('website_featured_reviews').select('review_id,display_order').eq('photographer_id', pid).order('display_order', { ascending: true }), 'Unable to load featured reviews.')]);
-    return { profile, settings, about, approved_reviews: reviews || [], featured_review_ids: (featured || []).map(x => x.review_id) };
+    const mediaMode=await websiteMediaMode(pid,userId);
+    const r2Media=await websiteMediaPresentation(pid,mediaMode);
+    return { profile, settings, about, r2Media, approved_reviews: reviews || [], featured_review_ids: (featured || []).map(x => x.review_id) };
 }
 
 // Helper function to save the photographer's website settings, including profile, settings, about section, and featured review IDs
 export async function saveWebsite(db, userId, body) {
-    const b = validateWebsite(body), p = await resolvePhotographer(db, userId), pid = p.photographer_id;
+    const p = await resolvePhotographer(db,userId),pid=p.photographer_id;
+    const mediaMode=await websiteMediaMode(pid,userId);
+    if(mediaMode.mode==='paused')fail(409,'WEBSITE_MEDIA_PAUSED','Website media changes are paused for this account.');
+    const {media_assets,...legacyBody}=body??{};
+    if(mediaMode.mode==='legacy'&&media_assets!==undefined)fail(400,'INVALID_FIELDS','R2 media is not enabled.');
+    if(mediaMode.mode==='r2'){
+      obj(media_assets,['hero','about']);
+      for(const slot of ['hero','about'])if(!Object.hasOwn(media_assets,slot)||(media_assets[slot]!==null&&media_assets[slot]!=='keep'&&!UUID.test(String(media_assets[slot]))))fail(400,'INVALID_ID','Invalid website image selection.');
+      if(legacyBody.settings?.hero_image_url||legacyBody.about?.image_url)fail(400,'INVALID_URL','Private website images must use draft IDs.');
+    }
+    const b=validateWebsite(legacyBody);
     // Validate review IDs against the approved public-review result, not client-supplied claims.
     if (b.featured.length) { const reviews = await read(db.from('reviews').select('review_id').eq('photographer_id', pid).eq('status', 'approved').in('review_id', b.featured), 'Unable to verify reviews.'); const allowed = new Set((reviews || []).map(x => x.review_id)); if (b.featured.some(x => !allowed.has(x))) fail(400, 'INVALID_REVIEWS', 'Only approved reviews can be featured.'); }
     if (b.about_id) { const owned = await read(db.from('website_content').select('content_id').eq('content_id', b.about_id).eq('photographer_id', pid).eq('section', 'about').maybeSingle(), 'Unable to verify about section.'); if (!owned) fail(404, 'ABOUT_NOT_FOUND', 'About section not found.'); }
     // Slug preflight reduces partial saves caused by a conflicting slug. Unique DB constraint is authoritative.
     const conflict = await read(db.from('photographer_profiles').select('photographer_id').eq('slug', b.slug).neq('photographer_id', pid).maybeSingle(), 'Unable to verify website slug.'); if (conflict) fail(409, 'SLUG_TAKEN', 'That website slug is already taken.');
+    if(mediaMode.mode==='r2')return saveR2Website(pid,userId,{...b,media_assets});
     await read(db.from('website_settings').upsert({ ...b.settings, photographer_id: pid }, { onConflict: 'photographer_id' }), 'Unable to save website settings.');
     await read(db.from('website_featured_reviews').delete().eq('photographer_id', pid), 'Unable to update featured reviews.');
     if (b.featured.length) await read(db.from('website_featured_reviews').insert(b.featured.map((review_id, i) => ({ photographer_id: pid, review_id, display_order: i + 1 }))), 'Unable to save featured reviews.');
