@@ -701,7 +701,7 @@ export default function Portfolio() {
                       item.media_url ? (
                         <img
                           src={
-                            item.thumbnail_url ||
+                            item.preview_url || item.thumbnail_url ||
                             item.media_url
                           }
                           alt={
