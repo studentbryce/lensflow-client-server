@@ -113,8 +113,8 @@ export async function regeneratePhotographerPreview(db, userId, galleryId, media
     let storage;
     try{storage=await openR2Storage();return await regenerateR2GalleryPreview({query:queryGalleryLifecycle,storage,userId,media,businessName:photographer.business_name,processor});}
     catch(error){
-      const code=error?.code==='PREVIEW_UNCHANGED'?'PREVIEW_UNCHANGED':error?.message==='SUBSCRIPTION_QUOTA_EXCEEDED'?'SUBSCRIPTION_QUOTA_EXCEEDED':'PREVIEW_REVISION_PENDING';
-      fail(409,code,code==='PREVIEW_UNCHANGED'?'Generated preview is identical; no files were changed.':code==='SUBSCRIPTION_QUOTA_EXCEEDED'?'Not enough storage for the replacement preview.':'Preview replacement could not be completed; the current preview remains registered. Check reconciliation before retrying.');
+      const code=error?.code==='PREVIEW_UNCHANGED'?'PREVIEW_UNCHANGED':error?.message==='SUBSCRIPTION_QUOTA_EXCEEDED'?'SUBSCRIPTION_QUOTA_EXCEEDED':error?.message==='STORAGE_PHYSICAL_CAPACITY_EXCEEDED'?'STORAGE_PHYSICAL_CAPACITY_EXCEEDED':'PREVIEW_REVISION_PENDING';
+      fail(409,code,code==='PREVIEW_UNCHANGED'?'Generated preview is identical; no files were changed.':code==='SUBSCRIPTION_QUOTA_EXCEEDED'?'Not enough storage for the replacement preview.':code==='STORAGE_PHYSICAL_CAPACITY_EXCEEDED'?'Preview processing is temporarily at capacity. Retry after storage cleanup.':'Preview replacement could not be completed; the current preview remains registered. Check reconciliation before retrying.');
     }finally{storage?.close();}
   }
   const oldPreview = await readObject(bucket, expectedPath, 'PREVIEW_UNAVAILABLE');
