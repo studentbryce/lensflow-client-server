@@ -1,0 +1,46 @@
+/* Shared LensFlow confirmation dialog. Native modal supplies focus trapping
+   and an inert background; application styles replace the browser prompt. */
+.lf-confirm-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 30px;
+  border: 1px solid var(--color-border-light, #e4ded5);
+  border-radius: var(--border-radius-medium, 12px);
+  background: var(--color-surface, #fff);
+  color: var(--color-heading, #28251f);
+  box-shadow: 0 18px 65px rgba(32,28,22,.22);
+  text-align: left;
+}
+.lf-confirm-dialog::backdrop { background: rgba(32,28,22,.53); }
+.lf-confirm-icon {
+  display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px;
+  border-radius: 50%; background: var(--color-accent-light,#eee7df);
+  color: var(--color-accent-dark,#80684f); font-size: 26px;
+}
+.lf-confirm-dialog--danger .lf-confirm-icon { color: #a13d3d; background: #faeaea; }
+.lf-confirm-dialog--warning .lf-confirm-icon { color: #92611b; background: #fbf0da; }
+.lf-confirm-dialog h2 {
+  font-family: var(--font-heading,Georgia,serif); font-weight: 500;
+  font-size: 27px; line-height: 1.2; margin: 0 0 12px; color: var(--color-heading,#28251f);
+}
+.lf-confirm-dialog p {
+  font-family: var(--font-body,Georgia,serif); font-size: 17px; line-height: 1.55;
+  color: var(--color-muted,#655f55); margin: 0; white-space: pre-line; overflow-wrap: anywhere;
+}
+.lf-confirm-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 28px; }
+.lf-confirm-actions button {
+  min-height: 44px; padding: 10px 18px; border-radius: var(--border-radius-small,6px);
+  font: 700 11px/1.4 var(--font-navigation,Arial,sans-serif);
+  letter-spacing: .6px; text-transform: uppercase; cursor: pointer;
+}
+.lf-confirm-cancel { color: var(--color-heading,#28251f); background: var(--color-surface,#fff); border: 1px solid var(--color-border,#cfc6ba); }
+.lf-confirm-accept { color: #fff; background: var(--color-accent-dark,#80684f); border: 1px solid var(--color-accent-dark,#80684f); }
+.lf-confirm-dialog--danger .lf-confirm-accept { background: #a13d3d; border-color: #a13d3d; }
+.lf-confirm-actions button:hover { filter: brightness(.95); }
+.lf-confirm-actions button:focus-visible { outline: 2px solid var(--color-accent-dark,#80684f); outline-offset: 3px; }
+@media(max-width:480px){ .lf-confirm-dialog { padding: 22px; } .lf-confirm-actions button { flex: 1 1 auto; } }
