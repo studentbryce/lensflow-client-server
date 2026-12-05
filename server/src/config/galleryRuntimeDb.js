@@ -6,8 +6,9 @@ export function r2GalleryPilotEnabled(env=process.env){
   return env.ENABLE_R2_GALLERY_PILOT==='true'&&env.ENABLE_R2_GALLERY_UPLOADS!=='true'&&env.VERCEL!=='1'&&env.NODE_ENV!=='production'&&env.MEDIA_STORAGE_PROVIDER==='supabase';
 }
 export async function galleryUploadMode({userId,galleryId,env=process.env,query=queryGalleryLifecycle}){
-  if(r2GalleryUploadsEnabled(env))return {mode:'full'};
-  if(!r2GalleryPilotEnabled(env)||!galleryId||galleryId!==env.GALLERY_R2_PILOT_GALLERY_ID)return {mode:'legacy'};
+  const selected=Boolean(galleryId)&&galleryId===env.GALLERY_R2_PILOT_GALLERY_ID;
+  if(!selected)return {mode:r2GalleryUploadsEnabled(env)?'full':'legacy'};
+  if(!r2GalleryPilotEnabled(env))return {mode:'paused'};
   const result=await query('select subscriptions.gallery_pilot_runtime($1::uuid,$2::uuid) as pilot',[userId,galleryId]);
   const pilot=result?.rows?.[0]?.pilot;
   if(pilot?.enabled!==true||pilot.gallery_id!==galleryId)return {mode:'paused'};
