@@ -1,6 +1,7 @@
 import { BookingRequestError } from './bookingCreateService.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
 import { websiteMediaMode,websiteMediaPresentation,saveR2Website } from './websiteR2MediaService.js';
+import {prepareBusinessPublications} from './businessR2MediaService.js';
 import {portfolioSourceOptions,presentR2Portfolio,preparePortfolioPublications,createR2Portfolio,updateR2Portfolio,deleteR2Portfolio} from './portfolioR2MediaService.js';
 
 const fail = (status, code, message) => { throw new BookingRequestError(status, code, message); };
@@ -68,6 +69,10 @@ export async function saveWebsite(db, userId, body) {
       if(b.published&&b.settings.show_portfolio){
         try{if((await preparePortfolioPublications(pid,userId)).length)saved.publicationPending.push('portfolio');}
         catch{saved.publicationPending.push('portfolio');}
+      }
+      if(b.published){
+        try{const pending=await prepareBusinessPublications(pid,userId);saved.publicationPending.push(...pending);}
+        catch{saved.publicationPending.push('branding/services');}
       }
       return saved;
     }
