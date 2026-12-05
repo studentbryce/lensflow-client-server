@@ -1,5 +1,5 @@
 # V2.3.7 — Public website, portfolio and service media
-Status: private-draft foundation locally verified; shared publication/replacement lifecycle implemented and hosted SQL checks passed. Application transport, entity attachment, delivery integration and browser acceptance pending. No public access enabled, no production deployment. V2.3.6c photo pilot closed before this work.
+Status: private-draft and publication foundations locally verified; gated Website Builder hero/About integration implemented, hosted SQL checks passed, local verification pending. Portfolio, service/branding, delivery, activation and browser acceptance pending. No public access enabled, no production deployment. V2.3.6c photo pilot closed before this work.
 
 ## Existing upload pathways inspected
 - WebsiteBuilder.jsx uploads hero/about directly to photographer-website-media and stores public URLs before Save Website. photographerWebsiteService.js persists website_settings.hero_image_url, website_content.image_url, photographer_profiles.published in separate operations.
@@ -54,3 +54,25 @@ Migration 20261205020229_v2_public_media_publication_lifecycle.sql applied to ho
     npm run build
     git status
 Expected 26 matching migrations, 6 focused tests. No dependency/environment changes or database push. Keep all activation flags disabled. Next V2.3.7f: authenticated staging and Website Builder integration using actual owned target attachment and explicit publication workflow.
+
+
+## V2.3.7f — Website Builder integration
+Operator verified preceding publication checkpoint: 26 matching migrations, six publication tests passed (227.1304 ms), clean lint, 661 ms production build, synchronized clean working tree.
+
+Applied migrations 20261205021509_v2_website_media_staging_and_attachments.sql and 20261205021612_v2_website_media_transactional_save.sql (28 total).
+- Private website_media_uploads and website_media_attachments tables, RLS and no direct grants. Existing dedicated gallery runtime connection reused for narrow website_media_runtime, save_website_media_runtime and offline website_media_stage_cleanup functions. Resolve actual photographer from verified application session user; bind exact tenant, hero/about slot, upload and draft. No browser-supplied key or signed URL stored.
+- Direct browser PUT to private staging with signed MIME/length, 25 MiB max input, 15 minute signing deadline (individual URLs <=120 seconds), 60 minute finalize deadline, 75 minute cleanup deadline. Stage bytes counted until verified cleanup; draft bytes separately reserved and registered. Reuse operation key during same-file retry within mounted Website Builder; not persisted across reload. Interrupted finalization requires reconciliation, not blind retry.
+- Existing website settings/about/review/profile save uses validated fields and atomic DB save in selected R2 mode. Hero and About attachments reference exact owned private drafts and resolved business entity. Explicit remove detaches, withdraws and clears legacy URL; other legacy image URLs preserved for transition. Attached drafts cannot be deleted. Website/section hiding withdraws now-ineligible live derivatives. Publication creation follows save transaction, with explicit UI confirmation and pending-result reporting if derivative creation fails. Old current derivative remains until verified replacement commit. No multi-object all-or-nothing publication guarantee; text/settings may already be saved.
+- GET website response adds gated private preview URLs (300s) for attached drafts; not public payload. React stores draft IDs separately from previews; saved attachments restored on page reload, selected unsaved drafts not restored automatically. Existing public website continues legacy image delivery until V2.3.7i. No private signed URL saved in website_settings or website_content.
+- Scoped mode requires ENABLE_R2_WEBSITE_MEDIA=true, explicit R2_WEBSITE_MEDIA_PHOTOGRAPHER_ID, local nonproduction/nonVercel environment, legacy provider, gallery flags off, full verified inventory and no active gallery pilot. Configured account paused if conditions fail, other accounts unchanged. Keep selected ID configured when pausing after future activation; do not remove it to bypass gating. No verified inventory or pilot gate created here; no live enablement. New feature flags default false/blank.
+- Offline staging utility server/scripts/website-r2-stage-recovery.mjs accepts upload UUID, inspect default, --apply requires LENSFLOW_ENABLE_GALLERY_DB_SMOKE=1 and LENSFLOW_CONFIRM_WEBSITE_WRITERS_DRAINED=1, disabled website/gallery flags and expired cleanup deadline. Removes only allocated staging object and verifies HEAD absence before completion. Does not clean up orphan normalized drafts or publication derivatives; their independent reconciliation is still required. No automation.
+- Rollback-only hosted scenario passed inventory denial, stage idempotency/accounting, draft registration, atomic website attachment, attached-draft removal denial, publication and withdrawal with draft retained. Baseline after rollback: zero stage rows, attachments, drafts, publications, active registry and inventory markers. No R2 writes. Five focused mode tests committed but not executed here. Browser acceptance blocked until controlled activation and delivery integration; public bucket remains closed. Shared publication infrastructure implemented previously. Supabase changelog unavailable; function documentation consulted.
+
+Local verification:
+    git pull --ff-only
+    npx supabase migration list --linked
+    node --test server/tests/websiteR2Media.test.js
+    npm run lint
+    npm run build
+    git status
+Expected 28 matching migrations, 5 focused tests. Existing server credentials/dependencies unchanged. Add ENABLE_R2_WEBSITE_MEDIA=false and R2_WEBSITE_MEDIA_PHOTOGRAPHER_ID= to server/.env if desired, or leave unset (same default). Keep other activation flags disabled. Next V2.3.7g portfolio integration. Before actual browser cutover, add scoped verified synthetic gate or full inventory cutover, finish delivery, recovery and signed-preview expiry UX.
