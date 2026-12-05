@@ -1,6 +1,8 @@
 /** Photographer service CRUD, using caller JWT + RLS (never service role). */
 import { BookingRequestError } from './bookingCreateService.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
+import {websiteMediaMode} from './websiteR2MediaService.js';
+import {presentBusinessServices,saveR2Service} from './businessR2MediaService.js';
 
 // Constants for UUID validation, pagination, and service fields
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,14 +83,15 @@ export async function listPhotographerServices(db, userId) {
       .order('created_at', { ascending: false }).order('service_id', { ascending: false })
       .range(offset, offset + PAGE - 1), 'Unable to load services.');
     all.push(...(rows ?? []));
-    if ((rows ?? []).length < PAGE) return all;
+    if ((rows ?? []).length < PAGE) { const mode=await websiteMediaMode(photographer.photographer_id,userId);return presentBusinessServices(photographer.photographer_id,userId,all,mode.mode); }
   }
 }
 
 // Helper function to get the photographer ID for the authenticated user, throwing an error if not a photographer
 export async function getPhotographerServicesContext(db, userId) {
   const photographer = await resolvePhotographer(db, userId);
-  return { photographer_id: photographer.photographer_id };
+  const mode=await websiteMediaMode(photographer.photographer_id,userId);
+  return { photographer_id: photographer.photographer_id,...(mode.mode==='legacy'?{}:{r2Mode:mode.mode}) };
 }
 
 // Helper function to get a specific service owned by the photographer, throwing an error if not found
@@ -103,13 +106,23 @@ async function ownedService(db, photographerId, serviceId) {
 export async function getPhotographerService(db, userId, serviceId) {
   validateServiceId(serviceId);
   const photographer = await resolvePhotographer(db, userId);
-  return ownedService(db, photographer.photographer_id, serviceId);
+  const row=await ownedService(db,photographer.photographer_id,serviceId);
+  const mode=await websiteMediaMode(photographer.photographer_id,userId);
+  return (await presentBusinessServices(photographer.photographer_id,userId,[row],mode.mode))[0];
 }
 
 // Main function to create a new service for the photographer, validating the input and ensuring the photographer owns the service
 export async function createPhotographerService(db, userId, body) {
-  const changes = validateServiceBody(body, { create: true });
-  const photographer = await resolvePhotographer(db, userId);
+  const photographer=await resolvePhotographer(db,userId),pid=photographer.photographer_id;
+  const mode=await websiteMediaMode(pid,userId);
+  if(mode.mode==='paused')fail(409,'WEBSITE_MEDIA_PAUSED','Service media migration is paused.');
+  if(mode.mode==='r2'){
+    const {image_asset_id,confirm,...input}=body??{};
+    if('image_path' in input)fail(400,'INVALID_IMAGE','Use a private draft ID.');
+    const changes=validateServiceBody(input,{create:true});
+    return saveR2Service(pid,userId,null,changes,{...(Object.hasOwn(body??{},'image_asset_id')?{image_asset_id}:{}),...(Object.hasOwn(body??{},'confirm')?{confirm}:{})});
+  }
+  const changes=validateServiceBody(body,{create:true});
   const { image_path, ...values } = changes;
   values.photographer_id = photographer.photographer_id;
   values.image_url = image_path === undefined ? null : resolveServiceImageUrl(db, photographer.photographer_id, image_path);
@@ -121,9 +134,18 @@ export async function createPhotographerService(db, userId, body) {
 // Main function to update an existing service for the photographer, validating the input and ensuring the photographer owns the service
 export async function updatePhotographerService(db, userId, serviceId, body) {
   validateServiceId(serviceId);
-  const changes = validateServiceBody(body);
-  const photographer = await resolvePhotographer(db, userId);
-  const current = await ownedService(db, photographer.photographer_id, serviceId);
+  const photographer=await resolvePhotographer(db,userId),pid=photographer.photographer_id;
+  const current=await ownedService(db,pid,serviceId);
+  const mode=await websiteMediaMode(pid,userId);
+  if(mode.mode==='paused')fail(409,'WEBSITE_MEDIA_PAUSED','Service media migration is paused.');
+  if(mode.mode==='r2'){
+    const {image_asset_id,confirm,...input}=body??{};
+    if('image_path' in input)fail(400,'INVALID_IMAGE','Use a private draft ID.');
+    const changes=validateServiceBody(input);
+    if((changes.deposit_amount??Number(current.deposit_amount??0))>(changes.price??Number(current.price)))fail(400,'INVALID_DEPOSIT','Deposit cannot exceed the service price.');
+    return saveR2Service(pid,userId,serviceId,changes,{...(Object.hasOwn(body??{},'image_asset_id')?{image_asset_id}:{}),...(Object.hasOwn(body??{},'confirm')?{confirm}:{})});
+  }
+  const changes=validateServiceBody(body);
   const { image_path, ...values } = changes;
   const price = values.price ?? Number(current.price);
   const deposit = values.deposit_amount ?? Number(current.deposit_amount ?? 0);
