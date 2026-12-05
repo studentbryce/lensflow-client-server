@@ -1,5 +1,6 @@
 /** Client booking form data and pending booking requests, always under the caller's JWT/RLS. */
 import { BookingRequestError, validateCreateBookingBody, slotIsAvailable } from './bookingCreateService.js';
+import {presentClientServiceMedia} from './businessR2MediaService.js';
 import { getBusyTimes } from './bookingBusyTimesService.js';
 
 // Helper function to validate the request body for creating a client booking
@@ -38,7 +39,7 @@ export async function getClientBookingOptions(db, userId) {
     read(db.from('services').select('service_id, name, description, price, duration_minutes').eq('photographer_id', client.photographer_id).eq('is_active', true).order('name'), 'Unable to load services.'),
     read(db.from('availability_rules').select('availability_rule_id, photographer_id, day_of_week, start_time, end_time, is_available').eq('photographer_id', client.photographer_id).order('day_of_week', { ascending: true }).order('start_time', { ascending: true }), 'Unable to load availability rules.'),
   ]);
-  return { client, services: services ?? [], availability_rules: rules ?? [] };
+  return { client, services: await presentClientServiceMedia(userId,client.photographer_id,services??[]), availability_rules: rules ?? [] };
 }
 
 // Helper function to validate a date string in YYYY-MM-DD format
