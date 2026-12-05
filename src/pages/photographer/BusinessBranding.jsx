@@ -73,7 +73,7 @@ export default function BusinessBranding(){
   <h3>Business branding</h3>
   <p>Save your logo and business profile photograph independently. Public R2 website delivery is not enabled yet. Reload to renew saved previews.</p>
   <div className="settings-form-grid">
-   {['logo','profile'].map(slot=><BrandingImage key={slot} slot={slot} label={slot==='logo'?'Business logo':'Business profile image'} attachment={data.attachments?.find(a=>a.slot===slot)} onSaved={attachments=>setData(current=>({...current,attachments}))} disabled={false}/>)}
+   {['logo','profile'].map(slot=><BrandingImage key={slot} slot={slot} label={slot==='logo'?'Business logo':'Business profile image'} attachment={data.attachments?.find(a=>a.slot===slot)} onSaved={attachments=>setData(current=>({...current,attachments:[...(current.attachments??[]).filter(a=>a.slot!==slot),...(attachments??[]).filter(a=>a.slot===slot)]}))} disabled={false}/>)}
   </div>
  </section>;
 }
