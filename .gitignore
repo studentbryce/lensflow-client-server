@@ -32,3 +32,8 @@ dist-ssr
 
 # Local test account credentials
 .env.test-accounts
+
+# Cloudflare local development and bundled output
+.wrangler/
+.dev.vars
+.dev.vars.*
