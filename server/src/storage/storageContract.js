@@ -1,6 +1,6 @@
 // Internal infrastructure only. Callers must authorize tenant/entity access
 // and reserve bytes before invoking mutations. Never expose this API as a route.
-export const CATEGORIES=Object.freeze(['gallery','website','portfolio','service','staging']);
+export const CATEGORIES=Object.freeze(['gallery','website','portfolio','service','staging','draft']);
 export class StorageError extends Error {
   constructor(code,message){super(message);this.name='StorageError';this.code=code;}
 }
