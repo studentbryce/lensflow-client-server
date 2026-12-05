@@ -19,3 +19,5 @@ export async function apiUploadWebsiteR2Image(slot,file,operationKey){
   }else if(!['cleanup','completed'].includes(reservation.state))throw new Error('Image upload requires reconciliation.');
   return (await apiFetch(path+'/'+encodeURIComponent(reservation.uploadId)+'/finalize',{method:'POST',body:'{}'})).data;
 }
+
+export const apiImportPortfolioDraft=body=>apiFetch(base+'/portfolio/import-draft',{method:'POST',body:JSON.stringify(body)}).then(r=>r.data);
