@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient"; // Storage operations only
@@ -87,6 +88,7 @@ function formatFileSize(bytes) {
 }
 
 export default function NewPortfolioItem() {
+  const confirmAction=useConfirmAction();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
@@ -372,9 +374,9 @@ export default function NewPortfolioItem() {
       return;
     }
 
-    if(r2Mode==='r2'&&!window.confirm(selectedMedia.standaloneFile
+    if(r2Mode==='r2'&&!(await confirmAction(selectedMedia.standaloneFile
       ? 'Confirm you have permission to use this image in your portfolio'+(formData.published?' and approve publication.':'.')
-      : 'Confirm you have permission to use this client photograph in your portfolio'+(formData.published?' and approve publication.':'.') ))return;
+      : 'Confirm you have permission to use this client photograph in your portfolio'+(formData.published?' and approve publication.':'.'),{title:'Confirm image permission',confirmLabel:formData.published?'Approve and create':'Create portfolio item'})))return;
     saveLock.current=true;
     setSaving(true);
 
@@ -394,7 +396,7 @@ export default function NewPortfolioItem() {
         const item=await apiCreatePortfolioItem({assetId:op.assetId,title:formData.title.trim(),description:formData.description.trim()||null,category:formData.category.trim()||null,published:formData.published,confirm:true});
         if(item.publicationPending){
           setSuccess('Portfolio item saved. Publication needs reconciliation; check the portfolio list.');
-        }else setSuccess('Portfolio item saved. Public R2 delivery is not enabled yet.');
+        }else setSuccess('Portfolio item saved.');
         navigate('/photographer/portfolio');
         return;
       }
