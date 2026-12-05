@@ -29,7 +29,7 @@ import {
 import { supabase } from "../../lib/supabaseClient";
 import { apiGetPhotographerGallery, apiUpdatePhotographerGallery, apiCreatePhotographerGalleryMedia, apiDeletePhotographerGalleryMedia, apiDeletePhotographerGallery, apiUploadR2GalleryPhoto } from "../../services/photographerGalleriesApi";
 import { useAuth } from "../../context/authStore";
-import { apiGeneratePhotographerGalleryImagePreview } from "../../services/photographerGalleryPreviewApi";
+import { apiGeneratePhotographerGalleryImagePreview, apiCheckPhotographerPreviewRegeneration, apiRegeneratePhotographerPreview } from "../../services/photographerGalleryPreviewApi";
 import { needsImagePreview } from "../../services/galleryPreviewWorkflow";
 import "./GalleryDetails.css";
 
@@ -189,6 +189,7 @@ export default function GalleryDetails() {
     const [r2VideosEnabled,setR2VideosEnabled]=useState(false);
     const [r2Pilot,setR2Pilot]=useState(null);
     const [r2PilotPaused,setR2PilotPaused]=useState(false);
+    const [r2PreviewRegenerationEnabled,setR2PreviewRegenerationEnabled]=useState(false);
     const [client, setClient] = useState(null);
     const [booking, setBooking] = useState(null);
     const [media, setMedia] = useState([]);
@@ -288,6 +289,7 @@ export default function GalleryDetails() {
             setR2VideosEnabled(payload.r2VideosEnabled === true);
             setR2Pilot(payload.r2Pilot || null);
             setR2PilotPaused(payload.r2PilotPaused === true);
+            setR2PreviewRegenerationEnabled(payload.r2PreviewRegenerationEnabled === true);
             setClient(payload.client || null);
             setBooking(payload.booking || null);
             const mediaData = payload.media;
@@ -705,6 +707,35 @@ export default function GalleryDetails() {
         }
     };
 
+    // Explicit regeneration of an existing R2 preview. Never send storage keys
+    // or overwrite an original. Use a fresh authorized gallery response.
+    const handleRegeneratePreview = async (mediaItem) => {
+        if (!r2PreviewRegenerationEnabled || r2PilotPaused || uploading || deletingGallery || deletingMediaId || retryingPreviewId || mediaItem.storage_provider !== 'r2' || mediaItem.media_type !== 'image' || !mediaItem.thumbnail_path) return;
+        if (!window.confirm('Regenerate this watermarked preview using your current business name? The original stays unchanged and the previous preview is retained against your storage allocation.')) return;
+        setRetryingPreviewId(mediaItem.media_id);
+        setError("");
+        setSuccess("");
+        try {
+            const check=await apiCheckPhotographerPreviewRegeneration(gallery_id,mediaItem.media_id);
+            if (!check?.safe_to_attempt || check.writes_performed !== false) throw new Error('Preview inspection did not complete.');
+            await apiRegeneratePhotographerPreview(gallery_id,mediaItem.media_id);
+            const refreshed=await apiGetPhotographerGallery(gallery_id);
+            const updated=refreshed.media?.find(item=>item.media_id===mediaItem.media_id);
+            if (!updated || updated.thumbnail_path===mediaItem.thumbnail_path) throw new Error('Refresh the gallery to confirm the replacement preview.');
+            setMedia(current=>current.map(item=>item.media_id===updated.media_id?updated:item));
+            setSelectedMedia(current=>current?.media_id===updated.media_id?updated:current);
+            setR2Pilot(refreshed.r2Pilot || null);
+            setR2PilotPaused(refreshed.r2PilotPaused === true);
+            setR2PreviewRegenerationEnabled(refreshed.r2PreviewRegenerationEnabled === true);
+            setSuccess('Watermarked preview regenerated. Previous preview retained as a backup.');
+        } catch(err) {
+            if (err?.code==='PREVIEW_UNCHANGED') setSuccess('Preview is already up to date. No files were changed.');
+            else setError(err?.message || 'Preview regeneration did not complete. Refresh before retrying.');
+        } finally {
+            setRetryingPreviewId(null);
+        }
+    };
+
     // ------------------------------------------------------------
     // Delete media
     // ------------------------------------------------------------
@@ -907,7 +938,7 @@ export default function GalleryDetails() {
                             onClick={() =>
                                 navigate(`/photographer/galleries/${gallery.gallery_id}/edit`)
                             }
-                            disabled={deletingGallery}
+                            disabled={deletingGallery || Boolean(retryingPreviewId)}
                         >
                             <BiEdit aria-hidden="true" />
                             Edit Gallery
@@ -1115,7 +1146,7 @@ export default function GalleryDetails() {
                                 accept={[...ALLOWED_PHOTO_TYPES, ...(!r2UploadsEnabled||r2VideosEnabled?ALLOWED_VIDEO_TYPES:[])].join(",")}
                                 multiple
                                 onChange={handleMediaUpload}
-                                disabled={uploading || r2PilotPaused}
+                                disabled={uploading || r2PilotPaused || Boolean(retryingPreviewId)}
                                 className="photographer-gallery-file-input"
                             />
 
@@ -1123,7 +1154,7 @@ export default function GalleryDetails() {
                                 type="button"
                                 className="gallery-details-button primary"
                                 onClick={openFilePicker}
-                                disabled={uploading || deletingGallery || r2PilotPaused}
+                                disabled={uploading || deletingGallery || r2PilotPaused || Boolean(retryingPreviewId)}
                             >
                                 <BiUpload aria-hidden="true" />
                                 {uploading ? "Uploading..." : "Upload Media"}
@@ -1154,7 +1185,7 @@ export default function GalleryDetails() {
                                 type="button"
                                 className="gallery-details-button primary"
                                 onClick={openFilePicker}
-                                disabled={uploading || deletingGallery || r2PilotPaused}
+                                disabled={uploading || deletingGallery || r2PilotPaused || Boolean(retryingPreviewId)}
                             >
                                 <BiUpload aria-hidden="true" />
                                 Upload Media
@@ -1242,6 +1273,7 @@ export default function GalleryDetails() {
                                                 disabled={
                                                     deletingMediaId === mediaItem.media_id ||
                                                     uploading ||
+                                                    Boolean(retryingPreviewId) ||
                                                     deletingGallery
                                                 }
                                                 aria-label={`Delete ${mediaItem.file_name || "media"}`}
@@ -1250,6 +1282,16 @@ export default function GalleryDetails() {
                                                 <BiTrash aria-hidden="true" />
                                             </button>
                                         </div>
+                                        {r2PreviewRegenerationEnabled && !r2PilotPaused && mediaItem.storage_provider==='r2' && mediaItem.media_type==='image' && mediaItem.thumbnail_path && (
+                                            <div className="gallery-media-preview-recovery">
+                                                <button type="button" className="gallery-details-button secondary compact"
+                                                    onClick={()=>handleRegeneratePreview(mediaItem)}
+                                                    disabled={uploading || deletingGallery || Boolean(deletingMediaId) || Boolean(retryingPreviewId)}>
+                                                    <BiRefresh aria-hidden="true" />
+                                                    {retryingPreviewId===mediaItem.media_id?'Regenerating...':'Regenerate preview'}
+                                                </button>
+                                            </div>
+                                        )}
                                         {needsImagePreview(mediaItem) && (
                                             <div className="gallery-media-preview-recovery">
                                                 <span role="status">
@@ -1374,7 +1416,7 @@ export default function GalleryDetails() {
                                     await handleDeleteMedia(selectedMedia);
                                     setSelectedMedia(null);
                                 }}
-                                disabled={deletingMediaId === selectedMedia.media_id}
+                                disabled={deletingMediaId === selectedMedia.media_id || Boolean(retryingPreviewId)}
                                 title="Delete media"
                                 aria-label="Delete media"
                             >
