@@ -10,7 +10,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import {inspectR2GalleryPreview,regenerateR2GalleryPreview} from '../storage/galleryPreviewRevision.js';
 import {openR2Storage} from '../storage/r2Storage.js';
-import {queryGalleryLifecycle} from '../config/galleryRuntimeDb.js';
+import {queryGalleryLifecycle,galleryUploadMode} from '../config/galleryRuntimeDb.js';
 import { resolvePhotographer } from './photographerBookingFormService.js';
 import { createWatermarkedPreview } from './imagePreviewProcessor.js';
 import { isUuid, originalPathIsValid, previewPathForMedia, r2PreviewPathIsValid, watermarkForBusiness, MAX_IMAGE_BYTES } from './mediaPreviewPaths.js';
@@ -108,6 +108,8 @@ export async function regeneratePhotographerPreview(db, userId, galleryId, media
 } = {}) {
   const { photographer, media, expectedPath, bucket } = await context(db, userId, galleryId, mediaId);
   if(media.storage_provider==='r2'){
+    const mode=await galleryUploadMode({userId,galleryId});
+    if(!['pilot','full'].includes(mode.mode))fail(409,'PREVIEW_REGENERATION_DISABLED','R2 preview regeneration requires an active gallery upload mode.');
     let storage;
     try{storage=await openR2Storage();return await regenerateR2GalleryPreview({query:queryGalleryLifecycle,storage,userId,media,businessName:photographer.business_name,processor});}
     catch(error){
