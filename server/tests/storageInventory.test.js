@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
 import {classifyStorageInventory} from '../src/storage/storageInventory.js';
 
 const project_ref='dlkgkjhshybzhydfarhg';
@@ -55,4 +60,22 @@ test('account avatars outside quota are classified separately',()=>{
 test('incorrect project or repeated bucket listings fail closed',()=>{
  assert.throws(()=>classifyStorageInventory(snapshot({project_ref:'not-v2'}),[]),/INVALID_INVENTORY_INPUT/);
  assert.throws(()=>classify({},[...listing([]),...listing([])]),/INVALID_INVENTORY_INPUT/);
+});
+
+test('inventory CLI writes private report without shell redirection or overwriting evidence',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'lensflow-inventory-'));
+ try{
+  const input=join(dir,'snapshot.json'),provider=join(dir,'listings.json'),output=join(dir,'report.json.local');
+  await writeFile(input,JSON.stringify(snapshot({references:[ref],legacy_metadata:[metadata]})));
+  await writeFile(provider,JSON.stringify(listing([object])));
+  const script=fileURLToPath(new URL('../scripts/storage-inventory.mjs',import.meta.url));
+  const run=()=>spawnSync(process.execPath,[script,input,provider,'--output',output],{encoding:'utf8',env:{...process.env,NODE_ENV:'test',VERCEL:'0'}});
+  const first=run();
+  assert.equal(first.status,0,first.stderr);
+  const original=await readFile(output,'utf8');
+  assert.equal(JSON.parse(original).classification_counts.matched_live,1);
+  assert.match(first.stdout,/report saved/);
+  assert.equal(run().status,1);
+  assert.equal(await readFile(output,'utf8'),original);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });
