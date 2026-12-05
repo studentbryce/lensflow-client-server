@@ -34,6 +34,7 @@ import {
   apiSavePhotographerBank,
 } from "../../services/photographerSettingsApi";
 
+import BusinessBranding from "./BusinessBranding";
 import "./Settings.css";
 
 
@@ -1433,6 +1434,7 @@ export default function Settings() {
             </button>
           </div>
         </form>
+        <BusinessBranding />
       </>
     );
   }
