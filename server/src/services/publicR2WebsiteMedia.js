@@ -52,7 +52,7 @@ export function overlayPublicMedia(site,index,r2Portfolio=[]){
  // together by the caller; display_order is used before projection.
  return {...site,profile,settings,about,services,portfolio:approved.length?[
  ...site.portfolio.map(({display_order,...item},i)=>({item,order:display_order??i})),...approved
- ].sort((a,b)=>a.order-b.order).map(x=>x.item):site.portfolio.map(({display_order,...item})=>item)};
+ ].sort((a,b)=>a.order-b.order).map(x=>x.item):site.portfolio.map(row=>{const item={...row};delete item.display_order;return item;})};
 }
 // Byte-only, bounded, process-local LRU. Cache keys include immutable version,
 // exact ETag and hash. The caller must recheck database eligibility even on hits.
