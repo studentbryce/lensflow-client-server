@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -58,6 +59,7 @@ function WebsiteBuilderSkeleton() {
 }
 
 export default function WebsiteBuilder() {
+  const confirmAction=useConfirmAction();
   const { user } = useAuth();
 
   const [profile, setProfile] = useState(null);
@@ -411,7 +413,7 @@ export default function WebsiteBuilder() {
       return;
     }
 
-    if(mediaMode==='r2'&&published&&!window.confirm('Save and approve publication of the selected website images? Public R2 delivery is not enabled yet.'))return;
+    if(mediaMode==='r2'&&published&&!(await confirmAction('Save and approve the selected images for your published website?',{title:'Publish website images',confirmLabel:'Save and publish'})))return;
     saveLock.current = true;
     setSaving(true);
 
@@ -462,7 +464,7 @@ export default function WebsiteBuilder() {
       if(mediaMode==='r2'){
         const pending=saved.publicationPending || [];
         if(pending.length)setError('Website settings saved, but image publication needs reconciliation: '+pending.join(', ')+'.');
-        else setMessage(published?'Website saved and selected R2 derivatives prepared. Public R2 delivery is not enabled yet.':'Website saved with private draft attachments.');
+        else setMessage(published?'Website saved and selected image publications prepared.':'Website saved with private draft attachments.');
       }else setMessage(published?"Website saved and published.":"Website saved. It is not publicly visible.");
     } catch (saveError) {
       console.error(
