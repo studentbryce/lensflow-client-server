@@ -1,0 +1,26 @@
+.business-branding-section { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--color-border-light); }
+.business-branding-heading h3 { margin: 0 0 8px; font: 500 26px/1.2 var(--font-heading); color: var(--color-heading); }
+.business-branding-heading p { margin: 0; color: var(--color-muted); font: 16px/1.55 var(--font-body); }
+.business-branding-grid { display: grid; gap: 18px; margin-top: 22px; }
+.business-branding-card { min-width: 0; padding: 22px; background: var(--color-surface-soft); border: 1px solid var(--color-border-light); border-radius: var(--border-radius-medium); }
+.business-branding-card-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.business-branding-card-heading h4 { margin: 0 0 5px; font: 500 21px/1.25 var(--font-heading); color: var(--color-heading); }
+.business-branding-card-heading p { margin: 0; color: var(--color-muted); font: 15px/1.5 var(--font-body); }
+.business-branding-body { display: grid; grid-template-columns: 148px minmax(0,1fr); gap: 20px; align-items: start; }
+.business-branding-preview { display: grid; place-items: center; aspect-ratio: 1; border: 1px solid var(--color-border-light); border-radius: var(--border-radius-small); overflow: hidden; background: var(--color-surface); color: var(--color-accent-dark); }
+.business-branding-preview svg { width: 36px; height: 36px; }
+.business-branding-preview img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; }
+.business-branding-preview--profile img { object-fit: contain; }
+.business-branding-upload { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.business-branding-file-label { color: var(--color-heading); font: 700 11px/1.4 var(--font-navigation); letter-spacing: .7px; text-transform: uppercase; }
+.business-branding-upload input[type=file] { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px; border: 1px solid var(--color-border); border-radius: var(--border-radius-small); background: var(--color-surface); color: var(--color-heading); font: 14px var(--font-body); }
+.business-branding-upload input[type=file]::file-selector-button { padding: 9px 12px; margin-inline-end: 10px; border: 1px solid var(--color-border); border-radius: var(--border-radius-small); background: var(--color-surface-soft); color: var(--color-heading); font: 600 11px var(--font-navigation); cursor: pointer; }
+.business-branding-approval { display: flex; align-items: center; gap: 10px; margin-top: 7px; cursor: pointer; color: var(--color-heading); font: 600 13px/1.5 var(--font-navigation); }
+.business-branding-approval input[type=checkbox] { appearance: auto; flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--color-accent-dark); cursor: pointer; }
+.business-branding-approval input:focus-visible, .business-branding-upload input:focus-visible { outline: 2px solid var(--color-accent-dark); outline-offset: 3px; }
+.business-branding-note { margin: 16px 0 0; padding: 10px 12px; border-left: 2px solid var(--color-accent); background: var(--color-accent-light); color: var(--color-heading); font: 14px/1.5 var(--font-body); }
+.business-branding-card .settings-status { margin-top: 14px; }
+.business-branding-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-border-light); }
+.business-branding-remove { color: #954444; }
+.business-branding-actions button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+@media (max-width: 700px) { .business-branding-card { padding: 16px; } .business-branding-body { grid-template-columns: 1fr; gap: 14px; } .business-branding-preview { width: min(148px, 100%); } .business-branding-card-heading { flex-wrap: wrap; } .business-branding-actions button { flex: 1 1 auto; } }
