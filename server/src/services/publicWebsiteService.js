@@ -62,7 +62,7 @@ export async function loadPublicWebsite(db, slug) {
   };
   if(!r2Enabled)return site;
   const rows=site.portfolio;
-  site.portfolio=rows.filter(x=>x.storage_provider==='supabase').map(({storage_provider,...item})=>item);
+  site.portfolio=rows.filter(x=>x.storage_provider==='supabase').map(row=>{const item={...row};delete item.storage_provider;return item;});
   const index=await loadPublicMediaIndex(photographerId,slug);
   return overlayPublicMedia(site,index,rows.filter(x=>x.storage_provider==='r2'));
 }
