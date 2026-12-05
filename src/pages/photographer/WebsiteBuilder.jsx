@@ -11,7 +11,7 @@ import {
 
 import { useAuth } from "../../context/authStore";
 import { supabase } from "../../lib/supabaseClient"; // Storage uploads only
-import { apiGetPhotographerWebsite, apiSavePhotographerWebsite } from "../../services/photographerWebsiteApi";
+import { apiGetPhotographerWebsite, apiSavePhotographerWebsite, apiUploadWebsiteR2Image } from "../../services/photographerWebsiteApi";
 import {
   websiteDefaults,
   websiteFonts,
@@ -61,6 +61,10 @@ export default function WebsiteBuilder() {
   const { user } = useAuth();
 
   const [profile, setProfile] = useState(null);
+  const [mediaMode,setMediaMode]=useState('legacy');
+  const [mediaSelection,setMediaSelection]=useState({hero:'keep',about:'keep'});
+  const [draftPreviews,setDraftPreviews]=useState({hero:'',about:''});
+  const pendingUpload=useRef({});
 
   const [settings, setSettings] = useState(websiteDefaults);
 
@@ -118,6 +122,11 @@ export default function WebsiteBuilder() {
         }
 
         setProfile(owner);
+        setMediaMode(response.r2Media?.mode || 'legacy');
+        const attachments=response.r2Media?.attachments || [];
+        setMediaSelection(Object.fromEntries(['hero','about'].map(slot=>[slot,attachments.find(a=>a.slot===slot)?.assetId || 'keep'])));
+        setDraftPreviews(Object.fromEntries(['hero','about'].map(slot=>[slot,attachments.find(a=>a.slot===slot)?.previewUrl || ''])));
+        pendingUpload.current={};
         setSlug(owner.slug || "");
         setPublished(Boolean(owner.published));
 
@@ -182,6 +191,7 @@ export default function WebsiteBuilder() {
     if (
       !file ||
       !profile ||
+      mediaMode==='paused' ||
       uploadLock.current ||
       saveLock.current
     ) {
@@ -207,9 +217,9 @@ export default function WebsiteBuilder() {
       return;
     }
 
-    if (file.size > MAX_IMAGE_SIZE) {
+    if (file.size > (mediaMode==='r2'?25*1024*1024:MAX_IMAGE_SIZE)) {
       setError(
-        "Please choose an image no larger than 50 MB."
+        mediaMode==='r2'?"Please choose an image no larger than 25 MiB.":"Please choose an image no larger than 50 MB."
       );
       return;
     }
@@ -218,6 +228,19 @@ export default function WebsiteBuilder() {
     setUploading(section);
 
     try {
+      if(mediaMode==='r2'){
+        const fingerprint=[file.name,file.size,file.type,file.lastModified].join('|');
+        const prior=pendingUpload.current[section];
+        const operationKey=prior?.fingerprint===fingerprint?prior.operationKey:crypto.randomUUID();
+        pendingUpload.current[section]={fingerprint,operationKey};
+        const draft=await apiUploadWebsiteR2Image(section,file,operationKey);
+        if(!draft?.assetId||!safeImageUrl(draft.previewUrl))throw new Error('Private draft response unavailable.');
+        setMediaSelection(current=>({...current,[section]:draft.assetId}));
+        setDraftPreviews(current=>({...current,[section]:draft.previewUrl}));
+        delete pendingUpload.current[section];
+        setMessage('Private draft uploaded. Select Save Website to attach it.');
+        return;
+      }
       const uniqueId =
         crypto.randomUUID();
 
@@ -281,13 +304,10 @@ export default function WebsiteBuilder() {
         "Image uploaded. Select Save Website to apply it to your website."
       );
     } catch (uploadError) {
-      console.error(
-        "Website image upload failed:",
-        uploadError
-      );
+      if(mediaMode!=='r2')console.error("Website image upload failed:",uploadError);
 
       setError(
-        "Unable to upload the image. Please try again."
+        mediaMode==='r2'?'Image upload did not complete. Retry the same file or reconcile before starting a new upload.':'Unable to upload the image. Please try again.'
       );
     } finally {
       uploadLock.current = false;
@@ -297,6 +317,12 @@ export default function WebsiteBuilder() {
 
   function removeImage(section) {
     clearStatus();
+    if(mediaMode==='r2'){
+      setMediaSelection(current=>({...current,[section]:null}));
+      setDraftPreviews(current=>({...current,[section]:''}));
+      setMessage('Image selected for removal. Save Website to apply. Stored drafts remain until reconciliation.');
+      return;
+    }
 
     if (section === "hero") {
       setSettings((current) => ({
@@ -346,7 +372,7 @@ export default function WebsiteBuilder() {
     if (
       saveLock.current ||
       uploadLock.current ||
-      !profile
+      !profile || mediaMode==='paused'
     ) {
       return;
     }
@@ -385,6 +411,7 @@ export default function WebsiteBuilder() {
       return;
     }
 
+    if(mediaMode==='r2'&&published&&!window.confirm('Save and approve publication of the selected website images? Public R2 delivery is not enabled yet.'))return;
     saveLock.current = true;
     setSaving(true);
 
@@ -394,7 +421,7 @@ export default function WebsiteBuilder() {
         published,
         settings: {
           ...settings,
-          hero_image_url: heroUrl || null,
+          hero_image_url: mediaMode==='r2'?null:heroUrl || null,
           heading_font: settings.heading_font || websiteDefaults.heading_font,
           body_font: settings.body_font || websiteDefaults.body_font,
           navigation_font: settings.navigation_font || websiteDefaults.navigation_font,
@@ -402,10 +429,11 @@ export default function WebsiteBuilder() {
         about: {
           title: about.title.trim() || "About me",
           content: about.content.trim(),
-          image_url: aboutUrl || null,
+          image_url: mediaMode==='r2'?null:aboutUrl || null,
         },
         about_id: aboutId,
         featured_review_ids: featuredReviewIds,
+        ...(mediaMode==='r2'?{media_assets:mediaSelection}:{}),
       });
       const savedProfile = saved.profile;
       setAboutId(saved.about_id);
@@ -431,11 +459,11 @@ export default function WebsiteBuilder() {
         image_url: aboutUrl,
       }));
 
-      setMessage(
-        published
-          ? "Website saved and published."
-          : "Website saved. It is not publicly visible."
-      );
+      if(mediaMode==='r2'){
+        const pending=saved.publicationPending || [];
+        if(pending.length)setError('Website settings saved, but image publication needs reconciliation: '+pending.join(', ')+'.');
+        else setMessage(published?'Website saved and selected R2 derivatives prepared. Public R2 delivery is not enabled yet.':'Website saved with private draft attachments.');
+      }else setMessage(published?"Website saved and published.":"Website saved. It is not publicly visible.");
     } catch (saveError) {
       console.error(
         "Website save error:",
@@ -474,15 +502,10 @@ export default function WebsiteBuilder() {
     setMessage("");
   }
 
-  const heroPreview =
-    safeImageUrl(
-      settings.hero_image_url
-    );
-
-  const aboutPreview =
-    safeImageUrl(
-      about.image_url
-    );
+  const heroPreview = mediaMode==='r2'&&mediaSelection.hero!=='keep'
+    ? safeImageUrl(draftPreviews.hero) : safeImageUrl(settings.hero_image_url);
+  const aboutPreview = mediaMode==='r2'&&mediaSelection.about!=='keep'
+    ? safeImageUrl(draftPreviews.about) : safeImageUrl(about.image_url);
 
   const websiteUrl =
     profile?.slug
@@ -554,6 +577,8 @@ export default function WebsiteBuilder() {
           )}
       </header>
 
+      {!loading&&mediaMode==='paused'&&<p role="status" className="wb-upload-status">Website media changes are paused until storage migration is approved.</p>}
+      {!loading&&mediaMode==='r2'&&<p role="status" className="wb-upload-status">R2 website media — private drafts. Save Website attaches images; publication requires confirmation. Refresh this page to renew saved preview links.</p>}
       {loading ? <WebsiteBuilderSkeleton /> : <form
         onSubmit={save}
         onChange={() =>
@@ -563,7 +588,7 @@ export default function WebsiteBuilder() {
         <fieldset
           disabled={
             saving ||
-            Boolean(uploading)
+            Boolean(uploading) || mediaMode==='paused'
           }
           className="wb-fields"
         >
@@ -799,7 +824,7 @@ export default function WebsiteBuilder() {
 
               <small>
                 JPEG, PNG or WebP.
-                Maximum 50 MB. A wide
+                Maximum {mediaMode==='r2'?'25 MiB':'50 MB'}. A wide
                 landscape image is
                 recommended.
               </small>
@@ -953,7 +978,7 @@ export default function WebsiteBuilder() {
 
               <small>
                 JPEG, PNG or WebP.
-                Maximum 50 MB.
+                Maximum {mediaMode==='r2'?'25 MiB':'50 MB'}.
               </small>
             </div>
           </section>
@@ -1399,7 +1424,7 @@ export default function WebsiteBuilder() {
             className="wb-save"
             disabled={
               saving ||
-              Boolean(uploading)
+              Boolean(uploading) || mediaMode==='paused'
             }
             type="submit"
           >
