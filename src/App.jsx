@@ -56,12 +56,14 @@ import ClientMessages from "./pages/client/Messages";
 import ClientReviews from "./pages/client/Reviews";
 import ClientProfile from "./pages/client/Profile";
 
+import ConfirmationProvider from "./components/ConfirmationProvider";
 import ProtectedRoute from "./components/ProtectedRoute";
 import RoleRoute from "./components/RoleRoute";
 
 export default function App() {
   return (
     <BrowserRouter>
+      <ConfirmationProvider>
 
       <Routes>
 
@@ -309,6 +311,7 @@ export default function App() {
 
       </Routes>
 
+      </ConfirmationProvider>
     </BrowserRouter>
   );
 }
