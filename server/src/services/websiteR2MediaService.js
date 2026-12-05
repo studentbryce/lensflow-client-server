@@ -52,7 +52,7 @@ async function preview(storage,row,pid,slot,assetId){
   const signed=await storage.signRead(objectRef({category:'draft',key:row.draft_key}),{expiresIn:300});
   return {assetId,previewUrl:signed.url};
 }
-export async function websiteMediaPresentation(pid,userId,mode){
+export async function websiteMediaPresentation(pid,mode){
   if(mode.mode!=='r2')return {mode:mode.mode};
   let storage;
   try{
@@ -89,7 +89,7 @@ export async function finalizeWebsiteMediaUpload(db,userId,uploadId){
     storage=await openR2Storage();
     if(['cleanup','completed'].includes(row.state)){
       const draft=await call('get_draft',{slot:row.slot,assetId:row.asset_id});
-      return preview(storage,draft,pid,row.slot,row.asset_id);
+      return await preview(storage,draft,pid,row.slot,row.asset_id);
     }
     if(row.state!=='reserved')fail('RESERVATION_NOT_FINALIZABLE','Upload requires reconciliation.');
     const info=await storage.head(ref);
@@ -105,7 +105,7 @@ export async function finalizeWebsiteMediaUpload(db,userId,uploadId){
     const saved=await savePrivatePublicMediaDraft({repository,storage,photographerId:pid,operationKey:row.operation_key,slot:row.slot,bytes,type:row.content_type,authorize:async a=>a.photographerId===pid&&a.slot===row.slot});
     await call('finish_upload',{uploadId,assetId:saved.assetId});
     const draft=await call('get_draft',{slot:row.slot,assetId:saved.assetId});
-    return preview(storage,draft,pid,row.slot,saved.assetId);
+    return await preview(storage,draft,pid,row.slot,saved.assetId);
   }catch(error){safeError(error);}finally{storage?.close();}
 }
 // Database save is atomic; derivative creation follows separately. If it
