@@ -308,6 +308,8 @@ export default function Services() {
 
                   <div className="service-card-content">
                     <h2>{service.name}</h2>
+                    {service.publicationPending&&<p role="status">Image publication awaiting reconciliation.</p>}
+                    {service.r2Mode==='paused'&&<p role="status">Media changes paused.</p>}
 
                     <p className="service-description">
                       {service.description || "No description provided."}
