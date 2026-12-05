@@ -1,4 +1,5 @@
 /** Public photographer site: published content only, queried under Supabase anon RLS. */
+import {publicMediaEnabled,loadPublicMediaIndex,overlayPublicMedia} from './publicR2WebsiteMedia.js';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PROFILE = 'photographer_id,business_name,description,email,phone';
 const SETTINGS = 'primary_colour,secondary_colour,heading_font,body_font,navigation_font,hero_title,hero_description,hero_image_url,show_about,show_services,show_portfolio,show_reviews,show_contact';
@@ -39,13 +40,13 @@ export async function loadPublicWebsite(db, slug) {
     .eq('slug', slug).eq('published', true).maybeSingle(), 'photographer');
   if (!profile) throw new PublicWebsiteError(404, 'WEBSITE_NOT_FOUND', 'Photographer website not found.');
   const photographerId = profile.photographer_id;
+  const r2Enabled=publicMediaEnabled(photographerId);
   const queries = [
     db.from('website_settings').select(SETTINGS).eq('photographer_id', photographerId).maybeSingle(),
     db.from('website_content').select(CONTENT).eq('photographer_id', photographerId)
       .eq('section', 'about').eq('published', true)
       .order('display_order', { ascending: true }).order('created_at', { ascending: true }).limit(100),
-    db.from('portfolio_items').select(PORTFOLIO).eq('photographer_id', photographerId)
-      .eq('storage_provider','supabase').eq('published', true).order('display_order', { ascending: true }).limit(250),
+    (r2Enabled?db.from('portfolio_items').select(PORTFOLIO+',storage_provider,display_order').eq('photographer_id',photographerId):db.from('portfolio_items').select(PORTFOLIO).eq('photographer_id',photographerId).eq('storage_provider','supabase')).eq('published',true).order('display_order',{ascending:true}).limit(250),
     db.rpc('get_featured_reviews', { p_photographer_id: photographerId }),
     db.rpc('get_public_reviews', { p_photographer_id: photographerId }),
     db.from('services').select(SERVICES).eq('photographer_id', photographerId)
@@ -54,9 +55,14 @@ export async function loadPublicWebsite(db, slug) {
   const results = await Promise.all(queries);
   const labels = ['website settings', 'about content', 'portfolio', 'featured reviews', 'reviews', 'services'];
   results.forEach((result, i) => { if (result.error) throw failure(labels[i], result.error); });
-  return {
+  const site={
     profile, settings: results[0].data ?? {}, about: results[1].data ?? [],
     portfolio: results[2].data ?? [], reviews: results[3].data ?? [],
     allReviews: results[4].data ?? [], services: results[5].data ?? [],
   };
+  if(!r2Enabled)return site;
+  const rows=site.portfolio;
+  site.portfolio=rows.filter(x=>x.storage_provider==='supabase').map(({storage_provider,...item})=>item);
+  const index=await loadPublicMediaIndex(photographerId,slug);
+  return overlayPublicMedia(site,index,rows.filter(x=>x.storage_provider==='r2'));
 }
