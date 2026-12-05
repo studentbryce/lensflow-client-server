@@ -287,6 +287,7 @@ export default function Services() {
                       {service.image_url ? (
                         <img
                           src={service.image_url}
+                           referrerPolicy="no-referrer"
                           alt={service.name}
                         />
                       ) : (
