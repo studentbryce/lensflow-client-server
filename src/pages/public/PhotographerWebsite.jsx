@@ -10,7 +10,7 @@ import {
 import { apiGetPublicWebsite } from "../../services/publicWebsiteApi";
 import {
   websiteDefaults,
-  safeImageUrl,
+  safePublicWebsiteImage,
   safeColour,
   getWebsiteFont,
 } from "../../lib/website";
@@ -194,7 +194,7 @@ function PhotographerWebsiteContent({ photographerSlug }) {
   ];
 
   const heroImage =
-    safeImageUrl(
+    safePublicWebsiteImage(
       settings.hero_image_url
     );
 
@@ -243,6 +243,7 @@ function PhotographerWebsiteContent({ photographerSlug }) {
             setMenuOpen(false)
           }
         >
+          {safePublicWebsiteImage(profile.logo_url)&&<img className="public-site-brand-logo" src={safePublicWebsiteImage(profile.logo_url)} alt=""/>}
           {profile.business_name}
         </a>
 
@@ -330,6 +331,7 @@ function PhotographerWebsiteContent({ photographerSlug }) {
         )}
 
         <div className="public-site-hero-content">
+          {safePublicWebsiteImage(profile.profile_image_url)&&<img className="public-site-profile-image" src={safePublicWebsiteImage(profile.profile_image_url)} alt={`${profile.business_name} profile`}/> }
           <p className="public-site-eyebrow">
             Photography by{" "}
             {profile.business_name}
@@ -390,7 +392,7 @@ function PhotographerWebsiteContent({ photographerSlug }) {
               {portfolio.map(
                 (item) => {
                   const image =
-                    safeImageUrl(
+                    safePublicWebsiteImage(
                       item.thumbnail_url ||
                       item.media_url
                     );
@@ -454,7 +456,7 @@ function PhotographerWebsiteContent({ photographerSlug }) {
           {about.length ? (
             about.map((item) => {
               const aboutImage =
-                safeImageUrl(
+                safePublicWebsiteImage(
                   item.image_url
                 );
 
@@ -568,7 +570,7 @@ function PhotographerWebsiteContent({ photographerSlug }) {
                   index
                 ) => {
                   const serviceImage =
-                    safeImageUrl(
+                    safePublicWebsiteImage(
                       service.image_url
                     );
 
