@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -23,6 +24,7 @@ const ALLOWED_IMAGE_TYPES = {
 };
 
 export default function NewService() {
+    const confirmAction=useConfirmAction();
     const navigate = useNavigate();
 
     const [formData, setFormData] =
@@ -253,7 +255,7 @@ export default function NewService() {
             const photographerId = context.photographer_id;
             if(context.r2Mode==='paused')throw new Error('Service media migration is paused.');
             if(context.r2Mode==='r2'){
-                if(imageFile&&formData.is_active&&!window.confirm('Approve this service image for linked booking clients and the public website when visible?'))return;
+                if(imageFile&&formData.is_active&&!(await confirmAction('Approve this service image for linked booking clients and your public website when visible?',{title:'Approve service image',confirmLabel:'Approve image'})))return;
                 let assetId=null;
                 if(imageFile){
                     if(r2Upload.current?.file!==imageFile)r2Upload.current={file:imageFile,operationKey:crypto.randomUUID()};
