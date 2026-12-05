@@ -49,3 +49,7 @@ Operator confirmed V2.3.8a migration synchronized. Applied 20261205042957_v2_tra
     npm run build
     git status
 Expected 34 matching migrations, 4 focused tests; no new dependencies or environment variables. Keep Express stopped and media flags disabled until V2.3.7 reconciliation. Customer dashboard browser acceptance after cleanup/controlled activation. Next V2.3.8c scheduled automated reconciliation, followed by legacy migration and final acceptance.
+
+
+### V2.3.8b — Operator verification and simplified customer presentation
+Operator confirmed 34 matching migrations, 4/4 focused tests (80.1008 ms), clean lint, successful Vite build (550 ms), clean synchronized tree. Existing bundle warnings deferred to V2.8. Per operator preference, simplify Subscription.jsx: show retained media usage, plan allowance, progress and available capacity only; no numeric pending-upload allocation or temporary-processing explanation. A short Uploads in progress message appears only while original gallery reservations are active, explaining why available capacity may temporarily differ. Backend logical pending reservations and physical accounting remain unchanged. LensFlow's own staging cleanup deadlines (not Cloudflare deletion latency) govern manual cleanup eligibility. UI-only refinement requires local lint/build and later browser acceptance; no migration, dependency or environment changes.
