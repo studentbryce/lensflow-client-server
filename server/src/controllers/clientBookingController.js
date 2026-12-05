@@ -40,6 +40,7 @@ export async function getClientBookingById(req, res, next) {
 export async function getClientBookingForm(req, res, next) {
   try {
     const db = createUserSupabaseClient(req.accessToken);
+    res.set('Cache-Control','private, no-store');
     const data = await getClientBookingOptions(db, req.user.id);
     return res.status(200).json({ success: true, data });
   } catch (error) { return handleError(error, res, next); }
