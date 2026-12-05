@@ -1,3 +1,4 @@
+import {useConfirmAction} from "../../context/confirmationStore";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -40,6 +41,7 @@ function PortfolioSkeleton() {
 }
 
 export default function Portfolio() {
+  const confirmAction=useConfirmAction();
   const navigate = useNavigate();
 
   const [portfolioItems, setPortfolioItems] = useState([]);
@@ -309,7 +311,7 @@ export default function Portfolio() {
   async function togglePublished(item, retry=false) {
     if(r2Mode==='paused'||updatingId)return;
     const next=retry?true:!item.published;
-    if(item.storage_provider==='r2'&&next&&!window.confirm('Approve publication of this portfolio photograph? Public R2 delivery remains disabled until the delivery milestone.'))return;
+    if(item.storage_provider==='r2'&&next&&!(await confirmAction('Approve this photograph for display on your portfolio when your website is visible?',{title:'Publish portfolio photograph',confirmLabel:'Approve publication'})))return;
     setUpdatingId(item.portfolio_id);
     try {
       setError("");
@@ -470,7 +472,7 @@ export default function Portfolio() {
       ========================== */}
 
       {r2Mode==='paused'&&<p role="status">Portfolio media changes are paused until migration is approved.</p>}
-      {r2Mode==='r2'&&<p role="status">R2 portfolio — private drafts and approved derivatives. Public delivery is not yet enabled. Reload to renew previews.</p>}
+      {r2Mode==='r2'&&<p role="status">Portfolio images remain private until approved for publication. Reload to renew saved previews.</p>}
       {error && (
         <div className="portfolio-error">
           <div>
