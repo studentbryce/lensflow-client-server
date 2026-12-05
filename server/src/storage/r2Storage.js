@@ -4,7 +4,7 @@ import { loadR2Config } from '../config/storageConfig.js';
 // SDK injection keeps unit tests independent of network and credentials.
 export function createR2Adapter({client,commands,sign,config}){
   const {privateBucket,publicBucket}=config;
-  const bucket=category=>['gallery','staging'].includes(category)?privateBucket:publicBucket;
+  const bucket=category=>['gallery','staging','draft'].includes(category)?privateBucket:publicBucket;
   const params=ref=>{const {category,key}=objectRef(ref);return {Bucket:bucket(category),Key:key};};
   const send=(name,input)=>safeCall(()=>client.send(new commands[name](input)));
   async function head(ref){
