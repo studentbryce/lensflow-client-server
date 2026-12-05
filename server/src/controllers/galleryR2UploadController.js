@@ -1,7 +1,7 @@
 import {createUserSupabaseClient} from '../config/supabaseUser.js';
 import {resolvePhotographer} from '../services/photographerBookingFormService.js';
 import {isUuid} from '../services/mediaPreviewPaths.js';
-import {queryGalleryRuntime,r2GalleryUploadsEnabled} from '../config/galleryRuntimeDb.js';
+import {queryGalleryRuntime,r2GalleryUploadsEnabled,r2GalleryPilotEnabled,galleryUploadMode} from '../config/galleryRuntimeDb.js';
 import {createGalleryRuntimeRepository} from '../storage/galleryRuntimeRepository.js';
 import {createUploadReservationService} from '../storage/uploadReservationService.js';
 import {finalizeGalleryPhoto,prepareGalleryPhoto} from '../storage/galleryPhotoUploadService.js';
@@ -10,6 +10,7 @@ import {openR2Storage} from '../storage/r2Storage.js';
 import {fail} from '../storage/storageContract.js';
 
 const errors={
+  GALLERY_PILOT_SCOPE_DENIED:[403,'This gallery is not included in the photo pilot.'],
   GALLERY_NOT_FOUND:[404,'Gallery not available.'],RESERVATION_NOT_FOUND:[404,'Upload reservation not available.'],
   INVALID_UPLOAD_RESERVATION:[400,'Invalid photo upload request.'],INVALID_FILE:[400,'Invalid photo name.'],
   PHOTO_REQUIRED:[415,'The R2 photo workflow accepts JPEG, PNG or WebP only.'],
@@ -35,8 +36,8 @@ function validate(body,allowed){
 }
 function handler(action,kind='photo'){return async(req,res)=>{
   res.set('Cache-Control','no-store');
-  if(!r2GalleryUploadsEnabled())return res.status(503).json({success:false,error:{code:'R2_UPLOADS_DISABLED',message:'R2 gallery uploads are not enabled.'}});
-  if(kind==='video'&&!r2GalleryVideosEnabled())return res.status(503).json({success:false,error:{code:'VIDEO_VALIDATION_UNAVAILABLE',message:'R2 video uploads are not enabled.'}});
+  if(!r2GalleryUploadsEnabled()&&!r2GalleryPilotEnabled())return res.status(503).json({success:false,error:{code:'R2_UPLOADS_DISABLED',message:'R2 gallery uploads are not enabled.'}});
+  if(kind==='video'&&(!r2GalleryUploadsEnabled()||!r2GalleryVideosEnabled()))return res.status(503).json({success:false,error:{code:'VIDEO_VALIDATION_UNAVAILABLE',message:'R2 video uploads are not enabled.'}});
   let storage;
   try{
     const galleryId=req.params.id;
@@ -47,6 +48,8 @@ function handler(action,kind='photo'){return async(req,res)=>{
     const db=createUserSupabaseClient(req.accessToken);
     const p=await resolvePhotographer(db,req.user.id);
     const photographerId=p.photographer_id;
+    const mode=await galleryUploadMode({userId:req.user.id,galleryId});
+    if(!['pilot','full'].includes(mode.mode)||kind==='video'&&mode.mode!=='full')fail('GALLERY_PILOT_SCOPE_DENIED','Gallery upload not enabled.');
     const authorizeGallery=async({photographerId:pid,galleryId:gid})=>{
       if(pid!==photographerId||gid!==galleryId)return false;
       const {data,error}=await db.from('galleries').select('gallery_id').eq('gallery_id',gid).eq('photographer_id',pid).maybeSingle();
